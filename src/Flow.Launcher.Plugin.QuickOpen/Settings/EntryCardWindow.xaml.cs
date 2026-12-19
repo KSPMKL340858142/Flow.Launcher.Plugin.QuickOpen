@@ -57,7 +57,6 @@ public partial class EntryCardWindow : Window
             AliasesBox.Text = string.Join(" ", entry.Aliases ?? []);
         }
 
-        IconButton.Background = _iconBrush;
         UsageText.Text = FormatUsageText(_usageCount);
         UpdateHeader();
         UpdateIconVisual();
@@ -144,12 +143,14 @@ public partial class EntryCardWindow : Window
 
         if (image is not null)
         {
+            IconButton.Background = Brushes.Transparent;
             IconImage.Source = image;
             IconImage.Visibility = Visibility.Visible;
             IconLetter.Visibility = Visibility.Collapsed;
             return;
         }
 
+        IconButton.Background = _iconBrush;
         IconImage.Source = null;
         IconImage.Visibility = Visibility.Collapsed;
         IconLetter.Visibility = Visibility.Visible;

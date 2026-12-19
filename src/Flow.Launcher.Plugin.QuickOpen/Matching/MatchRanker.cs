@@ -108,12 +108,18 @@ public static class MatchRanker
 
         foreach (var entry in entries)
         {
-            if (entry is null || entry.Aliases is null || entry.Aliases.Count == 0)
+            if (entry is null)
             {
                 continue;
             }
 
-            TryScoreEntry(normalizedQuery, entry, fuzzyThreshold, out var tier, out var matchScore, out var matchedAlias);
+            var aliases = GetSearchAliases(entry);
+            if (aliases.Count == 0)
+            {
+                continue;
+            }
+
+            TryScoreEntry(normalizedQuery, aliases, fuzzyThreshold, out var tier, out var matchScore, out var matchedAlias);
             if (tier == MatchTier.None)
             {
                 continue;
@@ -150,9 +156,23 @@ public static class MatchRanker
         entry.LastUsedUtc = now;
     }
 
+    private static List<string> GetSearchAliases(Entry entry)
+    {
+        var aliases = entry.Aliases?
+            .Where(alias => !string.IsNullOrWhiteSpace(alias))
+            .ToList();
+
+        if (aliases is { Count: > 0 })
+        {
+            return aliases;
+        }
+
+        return string.IsNullOrWhiteSpace(entry.Name) ? [] : [entry.Name];
+    }
+
     private static void TryScoreEntry(
         string normalizedQuery,
-        Entry entry,
+        IReadOnlyList<string> aliases,
         double fuzzyThreshold,
         out MatchTier tier,
         out double score,
@@ -162,7 +182,7 @@ public static class MatchRanker
         score = 0;
         matchedAlias = string.Empty;
 
-        foreach (var alias in entry.Aliases)
+        foreach (var alias in aliases)
         {
             var normalizedAlias = Normalize(alias);
             if (normalizedAlias.Length == 0)
@@ -216,10 +236,8 @@ public static class MatchRanker
             return false;
         }
 
-        var maxLength = Math.Max(query.Length, alias.Length);
-        var distance = DamerauLevenshteinDistance(query, alias);
-        var similarity = 1.0 - (double)distance / maxLength;
-        if (similarity < fuzzyThreshold)
+        var similarity = ComputeFuzzySimilarity(query, alias);
+        if (similarity <= fuzzyThreshold)
         {
             tier = MatchTier.None;
             score = 0;
@@ -231,6 +249,33 @@ public static class MatchRanker
         tier = MatchTier.Fuzzy;
         score = FuzzyBase + FuzzyRange * normalizedSimilarity;
         return true;
+    }
+
+    private static double ComputeFuzzySimilarity(string query, string alias)
+    {
+        if (query.Length >= alias.Length)
+        {
+            var maxLength = Math.Max(query.Length, alias.Length);
+            return 1.0 - (double)DamerauLevenshteinDistance(query, alias) / maxLength;
+        }
+
+        var best = 0.0;
+        for (var start = 0; start + query.Length <= alias.Length; start++)
+        {
+            var distance = DamerauLevenshteinDistance(query, alias.Substring(start, query.Length));
+            var similarity = 1.0 - (double)distance / query.Length;
+            if (similarity > best)
+            {
+                best = similarity;
+            }
+
+            if (best >= 1.0)
+            {
+                break;
+            }
+        }
+
+        return best;
     }
 
     private static double GetEffectiveUsageCount(Entry entry, MatchParameters parameters, DateTime nowUtc)

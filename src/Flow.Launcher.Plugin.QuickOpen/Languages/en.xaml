@@ -27,7 +27,7 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_target">Target</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_target_placeholder">Full path to a shortcut, program, folder or .url</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_aliases">Aliases</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_aliases_placeholder">Space-separated, e.g. js jiasu</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_aliases_placeholder">Space-separated, e.g. js jiasu; empty matches by name</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_usage_count">Usage</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_usage_times">{0} times</system:String>
 

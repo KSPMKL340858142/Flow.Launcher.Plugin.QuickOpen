@@ -12,11 +12,17 @@ public static class ShellLauncher
             return false;
         }
 
+        var normalizedTarget = target.Trim().Trim('"');
+        if (normalizedTarget.Length == 0)
+        {
+            return false;
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = target,
+                FileName = normalizedTarget,
                 UseShellExecute = true
             });
             return true;

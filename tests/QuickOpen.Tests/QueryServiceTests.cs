@@ -54,9 +54,9 @@ public sealed class QueryServiceTests : IDisposable
         store.AddEntry(new Entry { Name = "WPS Office", Target = "wps.exe", Aliases = ["wpsoffice"] });
         var service = new QueryService(store, _ => true);
 
-        Assert.Empty(service.Search("wsp"));
-        store.SetParameters(new Flow.Launcher.Plugin.QuickOpen.Matching.MatchParameters { FuzzyThresholdPercent = 20 });
-        Assert.Single(service.Search("wsp"));
+        Assert.Empty(service.Search("wxy"));
+        store.SetParameters(new Flow.Launcher.Plugin.QuickOpen.Matching.MatchParameters { FuzzyThresholdPercent = 30 });
+        Assert.Single(service.Search("wxy"));
     }
 
     [Fact]

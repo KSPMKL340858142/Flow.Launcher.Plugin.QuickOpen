@@ -190,6 +190,44 @@ public class MatchRankerTests
     }
 
     [Fact]
+    public void Whitespace_aliases_fall_back_to_name_and_symbols_are_normalized()
+    {
+        var entry = Make("1", "C++ 工具", "   ");
+
+        Assert.Equal(MatchTier.Prefix, Assert.Single(MatchRanker.Rank("c++", [entry], new MatchParameters(), Now)).Tier);
+        Assert.Equal(MatchTier.Prefix, Assert.Single(MatchRanker.Rank("Ｃ＋＋", [entry], new MatchParameters(), Now)).Tier);
+    }
+
+    [Fact]
+    public void Empty_aliases_fall_back_to_name_for_matching()
+    {
+        var entry = Make("1", "微信", []);
+
+        Assert.Equal(MatchTier.Exact, Assert.Single(MatchRanker.Rank("微信", [entry], new MatchParameters(), Now)).Tier);
+        Assert.Equal(MatchTier.Prefix, Assert.Single(MatchRanker.Rank("微", [entry], new MatchParameters(), Now)).Tier);
+    }
+
+    [Fact]
+    public void Entries_with_aliases_only_match_aliases()
+    {
+        var entry = Make("1", "WPS Office", "wps");
+
+        var byAlias = Assert.Single(MatchRanker.Rank("wps", [entry], new MatchParameters(), Now));
+        Assert.Equal("wps", byAlias.MatchedAlias);
+        Assert.Empty(MatchRanker.Rank("office", [entry], new MatchParameters(), Now));
+    }
+
+    [Fact]
+    public void Empty_aliases_name_fallback_matches_typo_in_longer_name()
+    {
+        var entry = Make("1", "WPS Office", []);
+
+        Assert.Equal(MatchTier.Prefix, Assert.Single(MatchRanker.Rank("wps", [entry], new MatchParameters(), Now)).Tier);
+        Assert.Equal(MatchTier.Fuzzy, Assert.Single(MatchRanker.Rank("wsp", [entry], new MatchParameters(), Now)).Tier);
+        Assert.Equal(MatchTier.Fuzzy, Assert.Single(MatchRanker.Rank("offcie", [entry], new MatchParameters(), Now)).Tier);
+    }
+
+    [Fact]
     public void Parameters_are_normalized()
     {
         var parameters = new MatchParameters { HalfLifeDays = 0, BoostCapPercent = 250, FuzzyThresholdPercent = 180 };
@@ -222,14 +260,26 @@ public class MatchRankerTests
     [Fact]
     public void Fuzzy_threshold_controls_weak_matches()
     {
-        var entry = Make("1", "WPS Office", "wpsoffice");
+        var entry = Make("1", "Weak", "wpsoffice");
 
-        Assert.Empty(MatchRanker.Rank("wsp", [entry], new MatchParameters(), Now));
+        Assert.Empty(MatchRanker.Rank("wxy", [entry], new MatchParameters(), Now));
 
-        var relaxed = MatchRanker.Rank("wsp", [entry], new MatchParameters { FuzzyThresholdPercent = 20 }, Now);
+        var relaxed = MatchRanker.Rank("wxy", [entry], new MatchParameters { FuzzyThresholdPercent = 30 }, Now);
         var result = Assert.Single(relaxed);
         Assert.Equal(MatchTier.Fuzzy, result.Tier);
         Assert.Equal("wpsoffice", result.MatchedAlias);
+    }
+
+    [Fact]
+    public void Default_threshold_does_not_pull_in_unrelated_weak_matches()
+    {
+        var watt = Make("watt", "Watt Toolkit", []);
+        var mathType = Make("math", "MathType 7", []);
+
+        var results = MatchRanker.Rank("watt", [watt, mathType], new MatchParameters(), Now);
+
+        var result = Assert.Single(results);
+        Assert.Equal("watt", result.Entry.Id);
     }
 
     [Fact]

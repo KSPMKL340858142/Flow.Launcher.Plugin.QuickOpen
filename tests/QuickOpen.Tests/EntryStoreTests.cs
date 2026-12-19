@@ -103,6 +103,27 @@ public sealed class EntryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Missing_fuzzy_threshold_in_old_json_falls_back_to_default()
+    {
+        Directory.CreateDirectory(_tempDirectory);
+        File.WriteAllText(
+            Path.Combine(_tempDirectory, "quickopen.json"),
+            """
+            {
+              "version": 1,
+              "parameters": { "halfLifeDays": 5, "boostCapPercent": 15 },
+              "entries": []
+            }
+            """);
+
+        var store = new EntryStore(_tempDirectory);
+
+        Assert.Equal(5, store.GetParameters().HalfLifeDays);
+        Assert.Equal(15, store.GetParameters().BoostCapPercent);
+        Assert.Equal(MatchParameters.DefaultFuzzyThresholdPercent, store.GetParameters().FuzzyThresholdPercent);
+    }
+
+    [Fact]
     public void Set_parameters_clamps_values_and_persists()
     {
         var store = new EntryStore(_tempDirectory);

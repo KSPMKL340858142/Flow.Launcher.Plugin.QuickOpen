@@ -114,6 +114,7 @@
                                 Foreground="White" />
                             <Image
                                 x:Name="IconImage"
+                                RenderOptions.BitmapScalingMode="HighQuality"
                                 Stretch="UniformToFill"
                                 Visibility="Collapsed" />
                         </Grid>
