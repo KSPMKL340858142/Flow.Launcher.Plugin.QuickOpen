@@ -103,6 +103,36 @@ public sealed class EntryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Corrupt_file_is_backed_up_and_survives_next_save()
+    {
+        Directory.CreateDirectory(_tempDirectory);
+        var path = Path.Combine(_tempDirectory, "quickopen.json");
+        const string corrupt = "{ \"entries\": [ broken";
+        const string secondCorrupt = "{ \"entries\": [ also broken";
+        File.WriteAllText(path, corrupt, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var store = new EntryStore(_tempDirectory);
+
+        Assert.False(File.Exists(path));
+        var backup = Assert.Single(Directory.GetFiles(_tempDirectory, "quickopen.json.corrupt-*"));
+        Assert.Matches(@"^quickopen\.json\.corrupt-\d{8}-\d{6}(-\d+)?$", Path.GetFileName(backup));
+        Assert.Equal(corrupt, File.ReadAllText(backup));
+
+        store.AddEntry(new Entry { Name = "A", Target = "a", Aliases = [] });
+        Assert.True(File.Exists(path));
+        Assert.Equal(corrupt, File.ReadAllText(backup));
+
+        File.WriteAllText(path, secondCorrupt, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var secondStore = new EntryStore(_tempDirectory);
+        secondStore.AddEntry(new Entry { Name = "B", Target = "b", Aliases = [] });
+
+        var backups = Directory.GetFiles(_tempDirectory, "quickopen.json.corrupt-*");
+        Assert.Equal(2, backups.Length);
+        Assert.Contains(backups, file => File.ReadAllText(file) == corrupt);
+        Assert.Contains(backups, file => File.ReadAllText(file) == secondCorrupt);
+    }
+
+    [Fact]
     public void Missing_fuzzy_threshold_in_old_json_falls_back_to_default()
     {
         Directory.CreateDirectory(_tempDirectory);
@@ -154,15 +184,6 @@ public sealed class EntryStoreTests : IDisposable
 
 public class EntryInputTests
 {
-    [Fact]
-    public void Parse_aliases_splits_on_whitespace_and_commas_without_auto_filling_name()
-    {
-        Assert.Equal(["js", "jiasu", "加速"], EntryInput.ParseAliases(" js, jiasu，加速  "));
-        Assert.Empty(EntryInput.ParseAliases("   "));
-        Assert.Empty(EntryInput.ParseAliases(null));
-        Assert.Empty(EntryInput.ParseAliases(""));
-    }
-
     [Fact]
     public void Create_from_path_uses_file_stem_or_folder_name_and_leaves_aliases_empty()
     {

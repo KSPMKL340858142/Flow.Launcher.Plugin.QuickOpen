@@ -110,4 +110,13 @@ public sealed class QueryServiceTests : IDisposable
         Assert.False(service.Open("not-exist", DateTime.UtcNow));
         Assert.Equal(1, calls);
     }
+
+    [Fact]
+    public void Shell_launcher_returns_false_for_blank_or_invalid_targets()
+    {
+        Assert.False(ShellLauncher.TryOpen(null));
+        Assert.False(ShellLauncher.TryOpen("   "));
+        Assert.False(ShellLauncher.TryOpen("\"   \""));
+        Assert.False(ShellLauncher.TryOpen("bad\0target"));
+    }
 }

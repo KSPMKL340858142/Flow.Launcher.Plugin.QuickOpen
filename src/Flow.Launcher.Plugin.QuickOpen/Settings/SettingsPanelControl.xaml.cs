@@ -1,8 +1,9 @@
 using System.Globalization;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
+using System.Windows.Shapes;
 using Flow.Launcher.Plugin.QuickOpen.Matching;
 using Flow.Launcher.Plugin.QuickOpen.Models;
 using Flow.Launcher.Plugin.QuickOpen.Storage;
@@ -19,6 +20,7 @@ public partial class SettingsPanelControl : UserControl
     private readonly EntryStore _store;
     private readonly Func<string, string> _translate;
     private readonly Func<string, string, MessageBoxResult> _confirm;
+    private string? _entriesSignature;
 
     public SettingsPanelControl(
         EntryStore store,
@@ -85,7 +87,31 @@ public partial class SettingsPanelControl : UserControl
 
     private void RefreshEntries()
     {
-        EntriesList.ItemsSource = _store.GetEntriesSnapshot();
+        var entries = _store.GetEntriesSnapshot();
+        var signature = BuildEntriesSignature(entries);
+        if (signature == _entriesSignature)
+        {
+            return;
+        }
+
+        _entriesSignature = signature;
+        EntriesList.ItemsSource = entries;
+    }
+
+    private static string BuildEntriesSignature(IReadOnlyList<Entry> entries)
+    {
+        var builder = new StringBuilder();
+        foreach (var entry in entries)
+        {
+            builder
+                .Append(entry.Id).Append('\u001e')
+                .Append(entry.Name).Append('\u001e')
+                .Append(entry.Target).Append('\u001e')
+                .Append(entry.Icon).Append('\u001e')
+                .Append(string.Join('\u001d', entry.Aliases)).Append('\u001f');
+        }
+
+        return builder.ToString();
     }
 
     private void RefreshParameterBoxes()
@@ -282,13 +308,14 @@ public partial class SettingsPanelControl : UserControl
 
     private void SetDragHighlight(bool active)
     {
-        DropBorder.Stroke = (Brush)FindResource(active ? "QuickOpenAccentBrush" : "QuickOpenDropBorderBrush");
         if (active)
         {
-            DropHint.Foreground = (Brush)FindResource("QuickOpenAccentBrush");
+            DropBorder.SetResourceReference(Shape.StrokeProperty, "BasicSystemAccentColor");
+            DropHint.SetResourceReference(TextBlock.ForegroundProperty, "BasicSystemAccentColor");
         }
         else
         {
+            DropBorder.SetResourceReference(Shape.StrokeProperty, "Color08B");
             DropHint.SetResourceReference(TextBlock.ForegroundProperty, "Color08B");
         }
     }

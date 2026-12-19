@@ -302,10 +302,16 @@ public static class MatchRanker
             return byTier;
         }
 
-        var byScore = right.FinalScore.CompareTo(left.FinalScore);
-        if (byScore != 0)
+        var byMatchScore = right.MatchScore.CompareTo(left.MatchScore);
+        if (byMatchScore != 0)
         {
-            return byScore;
+            return byMatchScore;
+        }
+
+        var byUsageBoost = right.UsageBoost.CompareTo(left.UsageBoost);
+        if (byUsageBoost != 0)
+        {
+            return byUsageBoost;
         }
 
         var byFirstLetter = string.Compare(GetFirstLetter(left.Entry.Name), GetFirstLetter(right.Entry.Name), StringComparison.OrdinalIgnoreCase);

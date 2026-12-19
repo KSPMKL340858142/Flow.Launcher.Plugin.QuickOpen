@@ -107,6 +107,22 @@ public class MatchRankerTests
     }
 
     [Fact]
+    public void Usage_count_cannot_overtake_higher_match_score_within_same_tier()
+    {
+        var bzhan = Make("bzhan", "B站", "b站");
+        var bilibili = Make("bilibili", "哔哩哔哩", "bilibili");
+        bilibili.UsageCount = 100000;
+
+        var results = MatchRanker.Rank("b", [bilibili, bzhan], new MatchParameters(), Now);
+
+        Assert.Equal(["bzhan", "bilibili"], results.Select(result => result.Entry.Id));
+        Assert.Equal(MatchTier.Prefix, results[0].Tier);
+        Assert.Equal(MatchTier.Prefix, results[1].Tier);
+        Assert.True(results[0].MatchScore > results[1].MatchScore);
+        Assert.True(results[1].UsageBoost > 0);
+    }
+
+    [Fact]
     public void Equal_scores_are_ordered_by_first_letter()
     {
         var beta = Make("beta", "Beta", "jiasu");

@@ -13,7 +13,6 @@
     DragLeave="OnDragLeave"
     DragOver="OnDragOver"
     Drop="OnDrop"
-    FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
     FontSize="14">
 
     <UserControl.Resources>
@@ -26,8 +25,17 @@
 
     <Grid Margin="{DynamicResource SettingPanelMargin}">
         <StackPanel>
-            <ItemsControl x:Name="EntriesList">
-                <ItemsControl.ItemTemplate>
+            <ScrollViewer
+                x:Name="EntriesScroll"
+                MaxHeight="252"
+                Focusable="False"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.Resources>
+                    <Style BasedOn="{StaticResource QuickOpenScrollBarStyle}" TargetType="ScrollBar" />
+                </ScrollViewer.Resources>
+                <ItemsControl x:Name="EntriesList">
+                    <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border Style="{StaticResource EntryRowStyle}">
                             <Grid>
@@ -80,8 +88,9 @@
                             </Grid>
                         </Border>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
             <Grid
                 x:Name="DropZone"
@@ -93,7 +102,7 @@
                     Fill="Transparent"
                     RadiusX="4"
                     RadiusY="4"
-                    Stroke="{StaticResource QuickOpenDropBorderBrush}"
+                    Stroke="{DynamicResource Color08B}"
                     StrokeDashArray="2 2"
                     StrokeThickness="1" />
                 <DockPanel Margin="12,0">
@@ -120,7 +129,7 @@
             <Border
                 Margin="0,6,0,0"
                 Padding="0,6,0,0"
-                BorderBrush="{StaticResource QuickOpenLineBrush}"
+                BorderBrush="{DynamicResource Color03B}"
                 BorderThickness="0,1,0,0">
                 <StackPanel>
                     <Button

@@ -49,15 +49,17 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         var matches = _queryService.Search(query.Search);
         var results = new List<Result>(matches.Count);
 
-        foreach (var match in matches)
+        for (var index = 0; index < matches.Count; index++)
         {
+            var match = matches[index];
             var entry = match.Entry;
             results.Add(new Result
             {
                 Title = entry.Name,
                 SubTitle = entry.Target,
                 IcoPath = ResolveIcon(entry),
-                Score = (int)Math.Round(match.FinalScore * 100, MidpointRounding.AwayFromZero),
+                // Flow Launcher re-sorts plugin results by Score, so encode Rank order as descending scores.
+                Score = matches.Count - index,
                 AddSelectedCount = false,
                 RecordKey = entry.Id,
                 Action = _ =>

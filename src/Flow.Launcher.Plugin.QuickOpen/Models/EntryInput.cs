@@ -1,24 +1,9 @@
 using System.IO;
-using System.Text.RegularExpressions;
 
 namespace Flow.Launcher.Plugin.QuickOpen.Models;
 
-public static partial class EntryInput
+public static class EntryInput
 {
-    public static List<string> ParseAliases(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return [];
-        }
-
-        return AliasSeparator()
-            .Split(text)
-            .Select(part => part.Trim())
-            .Where(part => part.Length > 0)
-            .ToList();
-    }
-
     public static Entry CreateFromPath(string path)
     {
         var trimmed = path.Trim();
@@ -40,7 +25,4 @@ public static partial class EntryInput
             Target = trimmed
         };
     }
-
-    [GeneratedRegex(@"[\s,，]+")]
-    private static partial Regex AliasSeparator();
 }

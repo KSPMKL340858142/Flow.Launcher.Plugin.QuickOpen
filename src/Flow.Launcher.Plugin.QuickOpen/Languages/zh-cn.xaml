@@ -27,7 +27,10 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_target">目标</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_target_placeholder">快捷方式 / 程序 / 文件夹 / .url 的完整路径</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_aliases">简称</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_aliases_placeholder">空格分隔，如 js jiasu；留空按名称匹配</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_aliases_placeholder">留空按名称匹配；一次添加一条简称</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_alias_input_placeholder">输入简称，回车或点击添加</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_add_alias">添加</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_remove_alias">移除</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_usage_count">使用次数</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_usage_times">{0} 次</system:String>
 

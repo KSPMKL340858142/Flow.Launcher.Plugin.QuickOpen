@@ -6,8 +6,6 @@
   "Author": "zy",
   "Version": "1.0.0",
   "Language": "csharp",
-  "Website": "https://github.com/Flow-Launcher/Flow.Launcher",
   "ExecuteFileName": "Flow.Launcher.Plugin.QuickOpen.dll",
-  "IcoPath": "Images\\app.png",
-  "MinimumAppVersion": "2.1.0"
+  "IcoPath": "Images\\app.png"
 }

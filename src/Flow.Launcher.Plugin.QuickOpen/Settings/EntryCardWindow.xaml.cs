@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -20,6 +21,7 @@ public partial class EntryCardWindow : Window
     private readonly double _usageCount;
     private readonly string _storedName;
     private readonly Brush _iconBrush;
+    private readonly ObservableCollection<string> _aliases;
 
     private string _iconPath;
 
@@ -34,8 +36,11 @@ public partial class EntryCardWindow : Window
         _translate = translate ?? throw new ArgumentNullException(nameof(translate));
         _confirm = confirm ?? throw new ArgumentNullException(nameof(confirm));
         _iconBrush = CreateBrush(paletteColor);
+        _aliases = new ObservableCollection<string>(
+            entry?.Aliases?.Where(alias => !string.IsNullOrWhiteSpace(alias)) ?? []);
 
         InitializeComponent();
+        AliasesList.ItemsSource = _aliases;
 
         if (entry is null)
         {
@@ -54,7 +59,6 @@ public partial class EntryCardWindow : Window
             _iconPath = entry.Icon ?? string.Empty;
             NameBox.Text = entry.Name;
             TargetBox.Text = entry.Target;
-            AliasesBox.Text = string.Join(" ", entry.Aliases ?? []);
         }
 
         UsageText.Text = FormatUsageText(_usageCount);
@@ -70,6 +74,7 @@ public partial class EntryCardWindow : Window
         var owner = Owner;
         if (owner is not null)
         {
+            FontFamily = owner.FontFamily;
             Left = owner.Left;
             Top = owner.Top;
             Width = owner.ActualWidth;
@@ -180,6 +185,46 @@ public partial class EntryCardWindow : Window
         e.Handled = true;
     }
 
+    private void OnAddAliasClick(object sender, RoutedEventArgs e) => AddAlias();
+
+    private void OnAliasInputKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            AddAlias();
+        }
+    }
+
+    private void AddAlias()
+    {
+        var alias = AliasInputBox.Text.Trim();
+        if (alias.Length == 0)
+        {
+            AliasInputBox.Clear();
+            AliasInputBox.Focus();
+            return;
+        }
+
+        _aliases.Add(alias);
+        AliasInputBox.Clear();
+        AliasInputBox.Focus();
+    }
+
+    private void OnRemoveAliasClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not string alias)
+        {
+            return;
+        }
+
+        var index = _aliases.IndexOf(alias);
+        if (index >= 0)
+        {
+            _aliases.RemoveAt(index);
+        }
+    }
+
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
         var name = NameBox.Text.Trim();
@@ -196,13 +241,12 @@ public partial class EntryCardWindow : Window
             return;
         }
 
-        var aliases = EntryInput.ParseAliases(AliasesBox.Text);
         var entry = new Entry
         {
             Id = _entryId,
             Name = name,
             Target = target,
-            Aliases = aliases,
+            Aliases = [.. _aliases],
             Icon = _iconPath,
             UsageCount = _usageCount
         };

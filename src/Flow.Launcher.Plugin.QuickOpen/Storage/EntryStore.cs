@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -206,9 +207,34 @@ public sealed class EntryStore
 
             _data = loaded;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
+        {
+            BackupCorruptFile();
+            _data = new StoreData();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _data = new StoreData();
+        }
+    }
+
+    private void BackupCorruptFile()
+    {
+        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var basePath = $"{DataFilePath}.corrupt-{timestamp}";
+        var backupPath = basePath;
+        var suffix = 1;
+        while (File.Exists(backupPath))
+        {
+            backupPath = $"{basePath}-{suffix++}";
+        }
+
+        try
+        {
+            File.Move(DataFilePath, backupPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
