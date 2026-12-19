@@ -135,8 +135,17 @@
   .card .kv .v input::placeholder{color:var(--text-3)}
   .card .field{flex:1; min-width:0; height:28px; padding:0 8px; border:1px solid var(--line-2); border-radius:4px; background:var(--input); color:var(--text); font:inherit; font-size:12.5px}
   .card .field:focus{outline:0; border-color:var(--accent)}
+  .card .kv.alias-kv{align-items:flex-start}
+  .card .kv.alias-kv .k{padding-top:5px}
+  .alias-editor{flex:1; min-width:0; display:flex; flex-direction:column; gap:6px}
   .chips{display:flex; flex-wrap:wrap; gap:6px}
-  .chip{padding:1px 9px; border-radius:10px; background:var(--chip); color:var(--text-2); font-size:12px}
+  .chip{display:inline-flex; align-items:center; padding:2px 4px 2px 9px; border:1px solid var(--line-2); border-radius:4px; background:var(--input); color:var(--text); font-size:12px}
+  .chip .x{border:0; background:transparent; color:var(--text-3); cursor:pointer; font:inherit; line-height:1; padding:0 3px; margin-left:4px; border-radius:3px}
+  .chip .x:hover{background:var(--line-2); color:var(--danger)}
+  .alias-add{display:flex; gap:6px}
+  .alias-add .btn-add-alias{height:28px; padding:0 10px; border-radius:4px; border:1px solid var(--line-2); background:var(--btn); color:var(--text); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap}
+  .alias-add .btn-add-alias:hover{background:var(--btn-hover)}
+  .alias-hint{color:var(--text-3); font-size:12px}
   .card .foot{display:flex; gap:8px; justify-content:flex-end; margin-top:12px}
   .btn{height:30px; padding:0 14px; border-radius:4px; border:1px solid var(--line-2); background:var(--btn); color:var(--text); font:inherit; font-size:12.5px; cursor:pointer}
   .btn:hover{background:var(--btn-hover)}
@@ -243,7 +252,19 @@
         </div>
         <div class="kv"><span class="k">名称</span><span class="v"><input id="cName" class="field" placeholder="名称"></span></div>
         <div class="kv"><span class="k">目标</span><span class="v"><input id="cTarget" class="field" placeholder="快捷方式 / 程序 / 文件夹 / .url 的完整路径"></span></div>
-        <div class="kv"><span class="k">简称</span><span class="v"><input id="cAlias" class="field" placeholder="空格分隔，如 js jiasu"></span></div>
+        <div class="kv alias-kv">
+          <span class="k">简称</span>
+          <span class="v">
+            <div class="alias-editor">
+              <div class="chips" id="cAliasChips"></div>
+              <div class="alias-add">
+                <input id="cAlias" class="field" placeholder="输入简称，回车或点击添加">
+                <button class="btn-add-alias" id="cAliasAdd" type="button">添加</button>
+              </div>
+              <div class="alias-hint">留空按名称匹配；一次添加一条简称</div>
+            </div>
+          </span>
+        </div>
         <div class="kv"><span class="k">使用次数</span><span class="v" id="cCount"></span></div>
         <div class="foot">
           <button class="btn danger" id="delBtn">删除</button>
@@ -293,6 +314,28 @@
   // 名片：编辑按钮一次点击直接进入编辑态
   const overlay = document.getElementById('overlay');
   let editingIdx = -1;
+  let editingAliases = [];
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function renderAliasChips(){
+    const box = document.getElementById('cAliasChips');
+    box.innerHTML = editingAliases.map((alias, i) =>
+      `<span class="chip">${escapeHtml(alias)}<button type="button" class="x" data-i="${i}" title="移除">×</button></span>`).join('');
+    box.querySelectorAll('.x').forEach(btn => btn.onclick = () => {
+      editingAliases.splice(+btn.dataset.i, 1);
+      renderAliasChips();
+    });
+  }
+  function addAliasFromInput(){
+    const input = document.getElementById('cAlias');
+    const alias = input.value.trim();
+    input.value = '';
+    if(!alias){ input.focus(); return; }
+    editingAliases.push(alias);
+    renderAliasChips();
+    input.focus();
+  }
   function openCard(i){
     editingIdx = i;
     const it = items[i];
@@ -301,7 +344,9 @@
     document.getElementById('cTitle').textContent = it.name || '新条目';
     document.getElementById('cName').value = it.name;
     document.getElementById('cTarget').value = it.target;
-    document.getElementById('cAlias').value = it.aliases.join(' ');
+    editingAliases = it.aliases.slice();
+    document.getElementById('cAlias').value = '';
+    renderAliasChips();
     document.getElementById('cCount').textContent = it.count + ' 次';
     overlay.classList.add('open');
     document.getElementById('cName').focus();
@@ -309,22 +354,25 @@
   function closeCard(){
     // 新增后取消：把空白条目丢掉
     if(editingIdx >= 0 && !items[editingIdx]?.name) { items.splice(editingIdx, 1); }
-    overlay.classList.remove('open'); editingIdx = -1; renderEntries();
+    overlay.classList.remove('open'); editingIdx = -1; editingAliases = []; renderEntries();
   }
 
   entries.querySelectorAll('.edit').forEach(b => b.onclick = () => openCard(+b.dataset.i));
   document.getElementById('closeBtn').onclick = closeCard;
   overlay.addEventListener('mousedown', e => { if (e.target === overlay) closeCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(); });
+  document.getElementById('cAliasAdd').onclick = addAliasFromInput;
+  document.getElementById('cAlias').addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); addAliasFromInput(); }
+  });
   document.getElementById('saveBtn').onclick = () => {
     if(editingIdx < 0) return;
     const it = items[editingIdx];
     const name = document.getElementById('cName').value.trim();
     const target = document.getElementById('cTarget').value.trim();
-    const aliases = document.getElementById('cAlias').value.split(/[\s,，]+/).map(s=>s.trim()).filter(Boolean);
     if(!name || !target) return;
-    it.name = name; it.target = target; it.aliases = aliases.length ? aliases : [name];
-    const idx = editingIdx; editingIdx = -1;
+    it.name = name; it.target = target; it.aliases = editingAliases.slice();
+    const idx = editingIdx; editingIdx = -1; editingAliases = [];
     overlay.classList.remove('open'); renderEntries();
   };
   document.getElementById('delBtn').onclick = () => {
