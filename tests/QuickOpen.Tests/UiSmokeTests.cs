@@ -154,6 +154,26 @@ public sealed class UiSmokeTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Card_alias_remove_at_index_targets_duplicate_exactly()
+    {
+        RunSta(() =>
+        {
+            var store = new EntryStore(_tempDirectory);
+            var entry = new Entry { Id = "dup", Name = "Entry", Target = "target", Aliases = ["dup", "dup", "keep"] };
+            var dialog = new EntryCardWindow(entry, store, key => key, (_, _) => MessageBoxResult.Yes, "#2B7A4B");
+            var list = Assert.IsType<ItemsControl>(dialog.FindName("AliasesList"));
+            var removeAt = typeof(EntryCardWindow).GetMethod(
+                "RemoveAliasAt",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(removeAt);
+
+            removeAt.Invoke(dialog, [1]);
+
+            Assert.Equal(["dup", "keep"], list.Items.Cast<string>());
+        });
+    }
+
     private static void RunSta(Action action)
     {
         Exception? error = null;

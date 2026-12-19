@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -213,13 +214,26 @@ public partial class EntryCardWindow : Window
 
     private void OnRemoveAliasClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not string alias)
+        if (sender is DependencyObject source)
         {
-            return;
+            var container = ItemsControl.ContainerFromElement(AliasesList, source);
+            var containerIndex = container is null ? -1 : AliasesList.ItemContainerGenerator.IndexFromContainer(container);
+            if (containerIndex >= 0)
+            {
+                RemoveAliasAt(containerIndex);
+                return;
+            }
         }
 
-        var index = _aliases.IndexOf(alias);
-        if (index >= 0)
+        if ((sender as FrameworkElement)?.DataContext is string alias)
+        {
+            RemoveAliasAt(_aliases.IndexOf(alias));
+        }
+    }
+
+    private void RemoveAliasAt(int index)
+    {
+        if (index >= 0 && index < _aliases.Count)
         {
             _aliases.RemoveAt(index);
         }
