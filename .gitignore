@@ -1,0 +1,19 @@
+# Build outputs
+bin/
+obj/
+build/
+out/
+TestResults/
+*.user
+*.suo
+*.pdb
+
+# IDE / OS
+.vs/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Scratch
+.scratch/

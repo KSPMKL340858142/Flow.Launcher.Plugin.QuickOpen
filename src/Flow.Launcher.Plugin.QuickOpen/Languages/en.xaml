@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:system="clr-namespace:System;assembly=mscorlib">
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_plugin_name">Quick Open</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_plugin_description">Open apps, folders or websites with your own aliases</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_drop_hint">Drop shortcuts, programs or folders here</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_add">+ Add</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_matching_sorting">Matching &amp; Ranking</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_fold_summary">Half-life {0} d · Cap {1}%</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_half_life">Decay half-life</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_days">days</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_boost_cap">Ranking boost cap</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_modes">Contains · Prefix · Fuzzy</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_edit">Edit</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_delete">Delete</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_delete_confirm">Delete "{0}"?</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_delete_confirm_title">Confirm delete</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_new_entry">New entry</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_new_icon">N</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_name">Name</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_name_placeholder">Name</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_target">Target</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_target_placeholder">Full path to a shortcut, program, folder or .url</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_aliases">Aliases</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_aliases_placeholder">Space-separated, e.g. js jiasu</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_usage_count">Usage</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_usage_times">{0} times</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_cancel">Cancel</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_save">Save</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_icon_tooltip">Click to choose an icon, right-click to reset</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_choose_icon_title">Choose icon</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_icon_filter">Images / Icons|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_open_failed_title">Failed to open</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_open_failed_subtitle">Cannot open: {0}</system:String>
+</ResourceDictionary>

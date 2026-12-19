@@ -1,0 +1,238 @@
+<UserControl
+    x:Class="Flow.Launcher.Plugin.QuickOpen.Settings.SettingsPanelControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    d:DesignHeight="360"
+    d:DesignWidth="760"
+    mc:Ignorable="d"
+    AllowDrop="True"
+    Background="Transparent"
+    DragEnter="OnDragEnter"
+    DragLeave="OnDragLeave"
+    DragOver="OnDragOver"
+    Drop="OnDrop"
+    FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
+    FontSize="14">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Flow.Launcher.Plugin.QuickOpen;component/Settings/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid Margin="{DynamicResource SettingPanelMargin}">
+        <StackPanel>
+            <ItemsControl x:Name="EntriesList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource EntryRowStyle}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontSize="13.5"
+                                    Foreground="{DynamicResource Color05B}"
+                                    Text="{Binding Name}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <StackPanel
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Style="{StaticResource EntryOpsStyle}">
+                                    <Button
+                                        Click="OnEditEntryClick"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        ToolTip="{DynamicResource flowlauncher_plugin_quickopen_edit}">
+                                        <Path
+                                            Width="14"
+                                            Height="14"
+                                            Data="M4 20h4L20 8l-4-4L4 16v4z"
+                                            Stretch="Uniform"
+                                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                            StrokeLineJoin="Round"
+                                            StrokeThickness="1.8" />
+                                    </Button>
+                                    <Button
+                                        Margin="2,0,0,0"
+                                        Click="OnDeleteEntryClick"
+                                        Style="{StaticResource DeleteIconButtonStyle}"
+                                        ToolTip="{DynamicResource flowlauncher_plugin_quickopen_delete}">
+                                        <Path
+                                            Width="14"
+                                            Height="14"
+                                            Data="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
+                                            Stretch="Uniform"
+                                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                            StrokeEndLineCap="Round"
+                                            StrokeLineJoin="Round"
+                                            StrokeStartLineCap="Round"
+                                            StrokeThickness="1.8" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Grid
+                x:Name="DropZone"
+                Height="44"
+                Margin="0,8,0,2"
+                Background="Transparent">
+                <Rectangle
+                    x:Name="DropBorder"
+                    Fill="Transparent"
+                    RadiusX="4"
+                    RadiusY="4"
+                    Stroke="{StaticResource QuickOpenDropBorderBrush}"
+                    StrokeDashArray="2 2"
+                    StrokeThickness="1" />
+                <DockPanel Margin="12,0">
+                    <Button
+                        x:Name="AddButton"
+                        Height="26"
+                        Padding="10,0"
+                        VerticalAlignment="Center"
+                        Click="OnAddEntryClick"
+                        Content="{DynamicResource flowlauncher_plugin_quickopen_add}"
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource SmallButtonStyle}" />
+                    <TextBlock
+                        x:Name="DropHint"
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource Color08B}"
+                        Text="{DynamicResource flowlauncher_plugin_quickopen_drop_hint}"
+                        TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Grid>
+
+            <Border
+                Margin="0,6,0,0"
+                Padding="0,6,0,0"
+                BorderBrush="{StaticResource QuickOpenLineBrush}"
+                BorderThickness="0,1,0,0">
+                <StackPanel>
+                    <Button
+                        x:Name="FoldToggle"
+                        Click="OnFoldToggleClick"
+                        Style="{StaticResource FoldToggleStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path
+                                Grid.Column="0"
+                                Width="12"
+                                Height="12"
+                                Data="M9 6L15 12L9 18"
+                                RenderTransformOrigin="0.5,0.5"
+                                Stretch="Uniform"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                StrokeLineJoin="Round"
+                                StrokeThickness="2.4">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="FoldChevronRotate" Angle="0" />
+                                </Path.RenderTransform>
+                            </Path>
+                            <TextBlock
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                Text="{DynamicResource flowlauncher_plugin_quickopen_matching_sorting}" />
+                            <TextBlock
+                                x:Name="FoldSummary"
+                                Grid.Column="2"
+                                Margin="12,0,0,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource Color08B}" />
+                        </Grid>
+                    </Button>
+
+                    <Grid
+                        x:Name="FoldBody"
+                        Margin="2,4,2,6"
+                        Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource Color04B}"
+                                Text="{DynamicResource flowlauncher_plugin_quickopen_half_life}" />
+                            <TextBox
+                                x:Name="HalfLifeBox"
+                                Width="52"
+                                Margin="6,0,6,0"
+                                HorizontalContentAlignment="Center"
+                                KeyDown="OnParameterBoxKeyDown"
+                                LostFocus="OnParameterBoxLostFocus"
+                                Style="{StaticResource FieldTextBoxStyle}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource Color08B}"
+                                Text="{DynamicResource flowlauncher_plugin_quickopen_days}" />
+                        </StackPanel>
+
+                        <StackPanel
+                            Grid.Column="1"
+                            Margin="20,0,0,0"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource Color04B}"
+                                Text="{DynamicResource flowlauncher_plugin_quickopen_boost_cap}" />
+                            <TextBox
+                                x:Name="BoostCapBox"
+                                Width="52"
+                                Margin="6,0,6,0"
+                                HorizontalContentAlignment="Center"
+                                KeyDown="OnParameterBoxKeyDown"
+                                LostFocus="OnParameterBoxLostFocus"
+                                Style="{StaticResource FieldTextBoxStyle}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource Color08B}"
+                                Text="%" />
+                        </StackPanel>
+
+                        <TextBlock
+                            Grid.Column="2"
+                            Margin="20,0,0,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{DynamicResource Color08B}"
+                            Text="{DynamicResource flowlauncher_plugin_quickopen_modes}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Grid>
+</UserControl>

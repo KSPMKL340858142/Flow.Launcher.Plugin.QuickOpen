@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Flow.Launcher.Plugin;
+using Flow.Launcher.Plugin.QuickOpen.Models;
+using Flow.Launcher.Plugin.QuickOpen.Querying;
+using Flow.Launcher.Plugin.QuickOpen.Settings;
+using Flow.Launcher.Plugin.QuickOpen.Storage;
+
+namespace Flow.Launcher.Plugin.QuickOpen;
+
+public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
+{
+    private const string PluginIconPath = "Images\\app.png";
+
+    private PluginInitContext _context = null!;
+    private EntryStore _store = null!;
+    private QueryService _queryService = null!;
+
+    public Task InitAsync(PluginInitContext context)
+    {
+        _context = context;
+        var dataDirectory = context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            dataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "FlowLauncher",
+                "Settings",
+                "Plugins",
+                "Flow.Launcher.Plugin.QuickOpen");
+        }
+
+        _store = new EntryStore(dataDirectory);
+        _queryService = new QueryService(_store);
+        return Task.CompletedTask;
+    }
+
+    public Task<List<Result>> QueryAsync(Flow.Launcher.Plugin.Query query, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(query.Search))
+        {
+            return Task.FromResult(new List<Result>());
+        }
+
+        var matches = _queryService.Search(query.Search);
+        var results = new List<Result>(matches.Count);
+
+        foreach (var match in matches)
+        {
+            var entry = match.Entry;
+            results.Add(new Result
+            {
+                Title = entry.Name,
+                SubTitle = entry.Target,
+                IcoPath = ResolveIcon(entry),
+                Score = (int)Math.Round(match.FinalScore * 100, MidpointRounding.AwayFromZero),
+                AddSelectedCount = false,
+                RecordKey = entry.Id,
+                Action = _ =>
+                {
+                    if (!_queryService.Open(entry.Id))
+                    {
+                        var template = Translate("flowlauncher_plugin_quickopen_open_failed_subtitle");
+                        var subtitle = string.Format(CultureInfo.CurrentCulture, template, entry.Target);
+                        _context.API.ShowMsg(Translate("flowlauncher_plugin_quickopen_open_failed_title"), subtitle);
+                    }
+
+                    return true;
+                }
+            });
+        }
+
+        return Task.FromResult(results);
+    }
+
+    public Control CreateSettingPanel()
+    {
+        return new SettingsPanelControl(_store, Translate, Confirm);
+    }
+
+    public string GetTranslatedPluginTitle() => Translate("flowlauncher_plugin_quickopen_plugin_name");
+
+    public string GetTranslatedPluginDescription() => Translate("flowlauncher_plugin_quickopen_plugin_description");
+
+    private string Translate(string key) => _context.API.GetTranslation(key);
+
+    private MessageBoxResult Confirm(string message, string title) =>
+        _context.API.ShowMsgBox(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+
+    private static string ResolveIcon(Entry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.Icon) && IsUsableIcon(entry.Icon))
+        {
+            return entry.Icon;
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.Target) &&
+            (File.Exists(entry.Target) || Directory.Exists(entry.Target)))
+        {
+            return entry.Target;
+        }
+
+        return PluginIconPath;
+    }
+
+    private static bool IsUsableIcon(string icon)
+    {
+        return icon.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+               icon.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+               icon.StartsWith("data:image", StringComparison.OrdinalIgnoreCase) ||
+               File.Exists(icon);
+    }
+}

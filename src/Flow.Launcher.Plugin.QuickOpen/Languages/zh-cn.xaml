@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:system="clr-namespace:System;assembly=mscorlib">
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_plugin_name">快捷打开</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_plugin_description">输入自己起的词，打开程序、文件夹或网址</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_drop_hint">拖入快捷方式、程序或文件夹</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_add">＋ 添加</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_matching_sorting">匹配与排序</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_fold_summary">半衰期 {0} 天 · 上限 {1}%</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_half_life">衰减半衰期</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_days">天</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_boost_cap">排序提升上限</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_modes">包含 · 前缀 · 容错</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_edit">编辑</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_delete">删除</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_delete_confirm">确定删除“{0}”吗？</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_delete_confirm_title">删除确认</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_new_entry">新条目</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_new_icon">新</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_name">名称</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_name_placeholder">名称</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_target">目标</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_target_placeholder">快捷方式 / 程序 / 文件夹 / .url 的完整路径</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_aliases">简称</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_aliases_placeholder">空格分隔，如 js jiasu</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_usage_count">使用次数</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_usage_times">{0} 次</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_cancel">取消</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_save">保存</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_icon_tooltip">点击选择图标，右键恢复默认</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_choose_icon_title">选择图标</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_icon_filter">图片 / 图标|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif|所有文件|*.*</system:String>
+
+    <system:String x:Key="flowlauncher_plugin_quickopen_open_failed_title">打开失败</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_open_failed_subtitle">无法打开：{0}</system:String>
+</ResourceDictionary>

@@ -1,0 +1,13 @@
+{
+  "ID": "6F4C2B7E9A1D4C8FB3E5D7A9C1F2E4B6",
+  "ActionKeyword": "e",
+  "Name": "Quick Open",
+  "Description": "Open apps, folders or websites with your own aliases",
+  "Author": "zy",
+  "Version": "1.0.0",
+  "Language": "csharp",
+  "Website": "https://github.com/Flow-Launcher/Flow.Launcher",
+  "ExecuteFileName": "Flow.Launcher.Plugin.QuickOpen.dll",
+  "IcoPath": "Images\\app.png",
+  "MinimumAppVersion": "2.1.0"
+}
