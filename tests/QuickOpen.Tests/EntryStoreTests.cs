@@ -22,7 +22,7 @@ public sealed class EntryStoreTests : IDisposable
     public void Json_roundtrip_preserves_entries_and_parameters_without_bom()
     {
         var store = new EntryStore(_tempDirectory);
-        store.SetParameters(new MatchParameters { HalfLifeDays = 3, BoostCapPercent = 30 });
+        store.SetParameters(new MatchParameters { HalfLifeDays = 3, BoostCapPercent = 30, FuzzyThresholdPercent = 35 });
         var lastUsed = new DateTime(2026, 12, 19, 1, 2, 3, DateTimeKind.Utc);
         var added = store.AddEntry(new Entry
         {
@@ -53,6 +53,7 @@ public sealed class EntryStoreTests : IDisposable
         var parameters = reloaded.GetParameters();
         Assert.Equal(3, parameters.HalfLifeDays);
         Assert.Equal(30, parameters.BoostCapPercent);
+        Assert.Equal(35, parameters.FuzzyThresholdPercent);
     }
 
     [Fact]
@@ -105,11 +106,12 @@ public sealed class EntryStoreTests : IDisposable
     public void Set_parameters_clamps_values_and_persists()
     {
         var store = new EntryStore(_tempDirectory);
-        store.SetParameters(new MatchParameters { HalfLifeDays = -5, BoostCapPercent = 999 });
+        store.SetParameters(new MatchParameters { HalfLifeDays = -5, BoostCapPercent = 999, FuzzyThresholdPercent = 999 });
 
         var reloaded = new EntryStore(_tempDirectory);
         Assert.Equal(1, reloaded.GetParameters().HalfLifeDays);
         Assert.Equal(100, reloaded.GetParameters().BoostCapPercent);
+        Assert.Equal(100, reloaded.GetParameters().FuzzyThresholdPercent);
     }
 
     [Fact]
@@ -132,23 +134,25 @@ public sealed class EntryStoreTests : IDisposable
 public class EntryInputTests
 {
     [Fact]
-    public void Parse_aliases_splits_on_whitespace_and_commas()
+    public void Parse_aliases_splits_on_whitespace_and_commas_without_auto_filling_name()
     {
-        Assert.Equal(["js", "jiasu", "加速"], EntryInput.ParseAliases(" js, jiasu，加速  ", "fallback"));
-        Assert.Equal(["fallback"], EntryInput.ParseAliases("   ", "fallback"));
-        Assert.Equal(["fallback"], EntryInput.ParseAliases(null, "fallback"));
+        Assert.Equal(["js", "jiasu", "加速"], EntryInput.ParseAliases(" js, jiasu，加速  "));
+        Assert.Empty(EntryInput.ParseAliases("   "));
+        Assert.Empty(EntryInput.ParseAliases(null));
+        Assert.Empty(EntryInput.ParseAliases(""));
     }
 
     [Fact]
-    public void Create_from_path_uses_file_stem_or_folder_name()
+    public void Create_from_path_uses_file_stem_or_folder_name_and_leaves_aliases_empty()
     {
         var file = EntryInput.CreateFromPath(@"C:\Tools\Rayburst.lnk");
         Assert.Equal("Rayburst", file.Name);
         Assert.Equal(@"C:\Tools\Rayburst.lnk", file.Target);
-        Assert.Equal(["Rayburst"], file.Aliases);
+        Assert.Empty(file.Aliases);
 
         var directory = EntryInput.CreateFromPath(@"C:\Program Files\Some Folder");
         Assert.Equal("Some Folder", directory.Name);
         Assert.Equal(@"C:\Program Files\Some Folder", directory.Target);
+        Assert.Empty(directory.Aliases);
     }
 }

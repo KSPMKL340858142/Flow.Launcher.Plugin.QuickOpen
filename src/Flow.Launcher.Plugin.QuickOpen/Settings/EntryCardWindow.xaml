@@ -184,6 +184,7 @@
                         <Grid Grid.Column="1">
                             <TextBox
                                 x:Name="TargetBox"
+                                TextChanged="OnFieldTextChanged"
                                 Style="{StaticResource CardFieldTextBoxStyle}" />
                             <TextBlock Text="{DynamicResource flowlauncher_plugin_quickopen_target_placeholder}">
                                 <TextBlock.Style>

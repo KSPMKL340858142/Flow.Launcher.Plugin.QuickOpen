@@ -8,12 +8,17 @@ public sealed class MatchParameters
 {
     public const double DefaultHalfLifeDays = 7;
     public const double DefaultBoostCapPercent = 20;
+    public const double DefaultFuzzyThresholdPercent = 50;
     public const double MinHalfLifeDays = 1;
     public const double MaxBoostCapPercent = 100;
+    public const double MinFuzzyThresholdPercent = 0;
+    public const double MaxFuzzyThresholdPercent = 100;
 
     public double HalfLifeDays { get; set; } = DefaultHalfLifeDays;
 
     public double BoostCapPercent { get; set; } = DefaultBoostCapPercent;
+
+    public double FuzzyThresholdPercent { get; set; } = DefaultFuzzyThresholdPercent;
 
     public void Normalize()
     {
@@ -30,12 +35,22 @@ public sealed class MatchParameters
         {
             BoostCapPercent = Math.Clamp(BoostCapPercent, 0, MaxBoostCapPercent);
         }
+
+        if (double.IsNaN(FuzzyThresholdPercent) || double.IsInfinity(FuzzyThresholdPercent))
+        {
+            FuzzyThresholdPercent = DefaultFuzzyThresholdPercent;
+        }
+        else
+        {
+            FuzzyThresholdPercent = Math.Clamp(FuzzyThresholdPercent, MinFuzzyThresholdPercent, MaxFuzzyThresholdPercent);
+        }
     }
 
     public MatchParameters Clone() => new()
     {
         HalfLifeDays = HalfLifeDays,
-        BoostCapPercent = BoostCapPercent
+        BoostCapPercent = BoostCapPercent,
+        FuzzyThresholdPercent = FuzzyThresholdPercent
     };
 }
 
@@ -65,8 +80,6 @@ public sealed class ScoredEntry
 /// </summary>
 public static class MatchRanker
 {
-    private const double FuzzySimilarityThreshold = 0.5;
-
     private const double ExactBase = 100;
     private const double PrefixBase = 80;
     private const double PrefixRange = 15;
@@ -90,6 +103,7 @@ public static class MatchRanker
         var effectiveParameters = parameters.Clone();
         effectiveParameters.Normalize();
         var now = AsUtc(utcNow);
+        var fuzzyThreshold = effectiveParameters.FuzzyThresholdPercent / 100.0;
         var results = new List<ScoredEntry>();
 
         foreach (var entry in entries)
@@ -99,7 +113,7 @@ public static class MatchRanker
                 continue;
             }
 
-            TryScoreEntry(normalizedQuery, entry, out var tier, out var matchScore, out var matchedAlias);
+            TryScoreEntry(normalizedQuery, entry, fuzzyThreshold, out var tier, out var matchScore, out var matchedAlias);
             if (tier == MatchTier.None)
             {
                 continue;
@@ -139,6 +153,7 @@ public static class MatchRanker
     private static void TryScoreEntry(
         string normalizedQuery,
         Entry entry,
+        double fuzzyThreshold,
         out MatchTier tier,
         out double score,
         out string matchedAlias)
@@ -155,7 +170,7 @@ public static class MatchRanker
                 continue;
             }
 
-            if (!TryScoreAlias(normalizedQuery, normalizedAlias, out var candidateTier, out var candidateScore))
+            if (!TryScoreAlias(normalizedQuery, normalizedAlias, fuzzyThreshold, out var candidateTier, out var candidateScore))
             {
                 continue;
             }
@@ -169,7 +184,7 @@ public static class MatchRanker
         }
     }
 
-    private static bool TryScoreAlias(string query, string alias, out MatchTier tier, out double score)
+    private static bool TryScoreAlias(string query, string alias, double fuzzyThreshold, out MatchTier tier, out double score)
     {
         var ratio = (double)query.Length / alias.Length;
 
@@ -194,18 +209,27 @@ public static class MatchRanker
             return true;
         }
 
-        var maxLength = Math.Max(query.Length, alias.Length);
-        var distance = DamerauLevenshteinDistance(query, alias);
-        var similarity = 1.0 - (double)distance / maxLength;
-        if (similarity < FuzzySimilarityThreshold)
+        if (fuzzyThreshold >= 1.0)
         {
             tier = MatchTier.None;
             score = 0;
             return false;
         }
 
+        var maxLength = Math.Max(query.Length, alias.Length);
+        var distance = DamerauLevenshteinDistance(query, alias);
+        var similarity = 1.0 - (double)distance / maxLength;
+        if (similarity < fuzzyThreshold)
+        {
+            tier = MatchTier.None;
+            score = 0;
+            return false;
+        }
+
+        var span = 1.0 - fuzzyThreshold;
+        var normalizedSimilarity = span > 0 ? (similarity - fuzzyThreshold) / span : 0;
         tier = MatchTier.Fuzzy;
-        score = FuzzyBase + FuzzyRange * ((similarity - FuzzySimilarityThreshold) / (1 - FuzzySimilarityThreshold));
+        score = FuzzyBase + FuzzyRange * normalizedSimilarity;
         return true;
     }
 

@@ -93,6 +93,7 @@ public partial class SettingsPanelControl : UserControl
         var parameters = _store.GetParameters();
         HalfLifeBox.Text = FormatNumber(parameters.HalfLifeDays);
         BoostCapBox.Text = FormatNumber(parameters.BoostCapPercent);
+        FuzzyThresholdBox.Text = FormatNumber(parameters.FuzzyThresholdPercent);
     }
 
     private void UpdateSummary()
@@ -105,7 +106,8 @@ public partial class SettingsPanelControl : UserControl
                 CultureInfo.CurrentCulture,
                 template,
                 FormatNumber(parameters.HalfLifeDays),
-                FormatNumber(parameters.BoostCapPercent));
+                FormatNumber(parameters.BoostCapPercent),
+                FormatNumber(parameters.FuzzyThresholdPercent));
         }
         catch (FormatException)
         {
@@ -151,16 +153,19 @@ public partial class SettingsPanelControl : UserControl
         var current = _store.GetParameters();
         var halfLife = TryParseNumber(HalfLifeBox.Text);
         var boostCap = TryParseNumber(BoostCapBox.Text);
+        var fuzzyThreshold = TryParseNumber(FuzzyThresholdBox.Text);
 
         var updated = new MatchParameters
         {
             HalfLifeDays = halfLife ?? current.HalfLifeDays,
-            BoostCapPercent = boostCap ?? current.BoostCapPercent
+            BoostCapPercent = boostCap ?? current.BoostCapPercent,
+            FuzzyThresholdPercent = fuzzyThreshold ?? current.FuzzyThresholdPercent
         };
         updated.Normalize();
 
         if (Math.Abs(updated.HalfLifeDays - current.HalfLifeDays) > 1e-9 ||
-            Math.Abs(updated.BoostCapPercent - current.BoostCapPercent) > 1e-9)
+            Math.Abs(updated.BoostCapPercent - current.BoostCapPercent) > 1e-9 ||
+            Math.Abs(updated.FuzzyThresholdPercent - current.FuzzyThresholdPercent) > 1e-9)
         {
             _store.SetParameters(updated);
         }

@@ -93,15 +93,16 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
 
     private static string ResolveIcon(Entry entry)
     {
-        if (!string.IsNullOrWhiteSpace(entry.Icon) && IsUsableIcon(entry.Icon))
+        var customIcon = entry.Icon?.Trim();
+        if (!string.IsNullOrWhiteSpace(customIcon) && IsUsableIcon(customIcon))
         {
-            return entry.Icon;
+            return customIcon;
         }
 
-        if (!string.IsNullOrWhiteSpace(entry.Target) &&
-            (File.Exists(entry.Target) || Directory.Exists(entry.Target)))
+        var target = entry.Target?.Trim().Trim('"');
+        if (!string.IsNullOrWhiteSpace(target) && (File.Exists(target) || Directory.Exists(target)))
         {
-            return entry.Target;
+            return target;
         }
 
         return PluginIconPath;

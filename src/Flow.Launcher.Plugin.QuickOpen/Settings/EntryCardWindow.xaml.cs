@@ -111,12 +111,13 @@ public partial class EntryCardWindow : Window
 
     private void OnFieldTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
-        if (!IsInitialized || HeaderTitle is null || IconLetter is null)
+        if (!IsInitialized || HeaderTitle is null || IconLetter is null || TargetBox is null)
         {
             return;
         }
 
         UpdateHeader();
+        UpdateIconVisual();
     }
 
     private void UpdateHeader()
@@ -130,7 +131,18 @@ public partial class EntryCardWindow : Window
 
     private void UpdateIconVisual()
     {
-        if (!string.IsNullOrWhiteSpace(_iconPath) && TryLoadImage(_iconPath, out var image))
+        ImageSource? image = null;
+        if (!string.IsNullOrWhiteSpace(_iconPath))
+        {
+            TryLoadImage(_iconPath, out image);
+        }
+
+        if (image is null)
+        {
+            image = ShellIconLoader.TryLoad(TargetBox.Text);
+        }
+
+        if (image is not null)
         {
             IconImage.Source = image;
             IconImage.Visibility = Visibility.Visible;
@@ -183,7 +195,7 @@ public partial class EntryCardWindow : Window
             return;
         }
 
-        var aliases = EntryInput.ParseAliases(AliasesBox.Text, name);
+        var aliases = EntryInput.ParseAliases(AliasesBox.Text);
         var entry = new Entry
         {
             Id = _entryId,
@@ -275,9 +287,9 @@ public partial class EntryCardWindow : Window
         return fallback;
     }
 
-    private static bool TryLoadImage(string path, out ImageSource image)
+    private static bool TryLoadImage(string path, out ImageSource? image)
     {
-        image = null!;
+        image = null;
         try
         {
             if (!File.Exists(path))

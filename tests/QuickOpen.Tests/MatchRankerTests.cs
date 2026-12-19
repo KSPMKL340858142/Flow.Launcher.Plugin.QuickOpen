@@ -192,14 +192,53 @@ public class MatchRankerTests
     [Fact]
     public void Parameters_are_normalized()
     {
-        var parameters = new MatchParameters { HalfLifeDays = 0, BoostCapPercent = 250 };
+        var parameters = new MatchParameters { HalfLifeDays = 0, BoostCapPercent = 250, FuzzyThresholdPercent = 180 };
         parameters.Normalize();
         Assert.Equal(1, parameters.HalfLifeDays);
         Assert.Equal(100, parameters.BoostCapPercent);
+        Assert.Equal(100, parameters.FuzzyThresholdPercent);
 
-        var invalid = new MatchParameters { HalfLifeDays = double.NaN, BoostCapPercent = double.PositiveInfinity };
+        var negative = new MatchParameters { FuzzyThresholdPercent = -10 };
+        negative.Normalize();
+        Assert.Equal(0, negative.FuzzyThresholdPercent);
+
+        var invalid = new MatchParameters { HalfLifeDays = double.NaN, BoostCapPercent = double.PositiveInfinity, FuzzyThresholdPercent = double.NaN };
         invalid.Normalize();
         Assert.Equal(1, invalid.HalfLifeDays);
         Assert.Equal(MatchParameters.DefaultBoostCapPercent, invalid.BoostCapPercent);
+        Assert.Equal(MatchParameters.DefaultFuzzyThresholdPercent, invalid.FuzzyThresholdPercent);
+    }
+
+    [Fact]
+    public void Transposition_wsp_matches_wps_by_default()
+    {
+        var entry = Make("1", "WPS", "wps");
+
+        var result = Assert.Single(MatchRanker.Rank("wsp", [entry], new MatchParameters(), Now));
+
+        Assert.Equal(MatchTier.Fuzzy, result.Tier);
+    }
+
+    [Fact]
+    public void Fuzzy_threshold_controls_weak_matches()
+    {
+        var entry = Make("1", "WPS Office", "wpsoffice");
+
+        Assert.Empty(MatchRanker.Rank("wsp", [entry], new MatchParameters(), Now));
+
+        var relaxed = MatchRanker.Rank("wsp", [entry], new MatchParameters { FuzzyThresholdPercent = 20 }, Now);
+        var result = Assert.Single(relaxed);
+        Assert.Equal(MatchTier.Fuzzy, result.Tier);
+        Assert.Equal("wpsoffice", result.MatchedAlias);
+    }
+
+    [Fact]
+    public void Threshold_high_enough_disables_fuzzy_matching()
+    {
+        var entry = Make("1", "加速", "jiasu");
+
+        Assert.Single(MatchRanker.Rank("jaosu", [entry], new MatchParameters { FuzzyThresholdPercent = 59 }, Now));
+        Assert.Empty(MatchRanker.Rank("jaosu", [entry], new MatchParameters { FuzzyThresholdPercent = 61 }, Now));
+        Assert.Empty(MatchRanker.Rank("jaosu", [entry], new MatchParameters { FuzzyThresholdPercent = 100 }, Now));
     }
 }

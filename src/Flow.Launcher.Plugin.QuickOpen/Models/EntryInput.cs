@@ -5,18 +5,18 @@ namespace Flow.Launcher.Plugin.QuickOpen.Models;
 
 public static partial class EntryInput
 {
-    public static List<string> ParseAliases(string? text, string fallbackName)
+    public static List<string> ParseAliases(string? text)
     {
-        var aliases = string.IsNullOrWhiteSpace(text)
-            ? []
-            : AliasSeparator().Split(text).Select(part => part.Trim()).Where(part => part.Length > 0).ToList();
-
-        if (aliases.Count == 0 && !string.IsNullOrWhiteSpace(fallbackName))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            aliases.Add(fallbackName.Trim());
+            return [];
         }
 
-        return aliases;
+        return AliasSeparator()
+            .Split(text)
+            .Select(part => part.Trim())
+            .Where(part => part.Length > 0)
+            .ToList();
     }
 
     public static Entry CreateFromPath(string path)
@@ -37,8 +37,7 @@ public static partial class EntryInput
         return new Entry
         {
             Name = name,
-            Target = trimmed,
-            Aliases = [name]
+            Target = trimmed
         };
     }
 

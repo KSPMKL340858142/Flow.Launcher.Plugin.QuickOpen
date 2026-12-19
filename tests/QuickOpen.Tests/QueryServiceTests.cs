@@ -48,6 +48,18 @@ public sealed class QueryServiceTests : IDisposable
     }
 
     [Fact]
+    public void Search_respects_fuzzy_threshold_from_store()
+    {
+        var store = new EntryStore(_tempDirectory);
+        store.AddEntry(new Entry { Name = "WPS Office", Target = "wps.exe", Aliases = ["wpsoffice"] });
+        var service = new QueryService(store, _ => true);
+
+        Assert.Empty(service.Search("wsp"));
+        store.SetParameters(new Flow.Launcher.Plugin.QuickOpen.Matching.MatchParameters { FuzzyThresholdPercent = 20 });
+        Assert.Single(service.Search("wsp"));
+    }
+
+    [Fact]
     public void Open_launches_target_and_updates_usage_lazily()
     {
         var store = new EntryStore(_tempDirectory);
