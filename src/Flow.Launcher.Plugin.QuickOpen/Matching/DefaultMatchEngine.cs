@@ -23,8 +23,43 @@ public sealed class DefaultMatchEngine : IMatchEngine
     private const double PrefixRange = 15;
     private const double ContainsBase = 60;
     private const double ContainsRange = 15;
+    // Initials sit below Contains (>60..<75) and above Fuzzy (20..45):
+    // exact initials = 60, prefix initials = 50 + 10 * ratio (50..<60).
+    private const double InitialsBase = 50;
+    private const double InitialsRange = 10;
+    // Fuzzy-pinyin matches use the upper band of Fuzzy (20..45):
+    // equal normalized forms = 45, partial = 35 + 10 * ratio (35..<45).
+    private const double FuzzyPinyinBase = 35;
+    private const double FuzzyPinyinRange = 10;
     private const double FuzzyBase = 20;
     private const double FuzzyRange = 25;
+    private const int MaxPinyinSyllableLength = 6;
+
+    private static readonly HashSet<string> PinyinSyllables = BuildPinyinSyllables(
+        "a o e ai ei ao ou an en ang eng er ong " +
+        "ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu " +
+        "pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu " +
+        "ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu " +
+        "fa fan fang fei fen feng fo fou fu " +
+        "da dai dan dang dao de dei den deng di dia dian diao die ding diu dong dou du duan dui dun duo " +
+        "ta tai tan tang tao te tei teng ti tian tiao tie ting tong tou tu tuan tui tun tuo " +
+        "na nai nan nang nao ne nei nen neng ni nian niang niao nie nin ning niu nong nou nu nuan nun nuo nv nve " +
+        "la lai lan lang lao le lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lun luo lv lve " +
+        "ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo " +
+        "ka kai kan kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo " +
+        "ha hai han hang hao he hei hen heng hong hou hu hua huai huan huang hui hun huo " +
+        "ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun " +
+        "qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun " +
+        "xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun " +
+        "zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo " +
+        "cha chai chan chang chao che chen cheng chi chong chou chu chua chuai chuan chuang chui chun chuo " +
+        "sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo " +
+        "ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo " +
+        "za zai zan zang zao ze zei zen zeng zi zong zou zu zuan zui zun zuo " +
+        "ca cai can cang cao ce cen ceng ci cong cou cu cuan cui cun cuo " +
+        "sa sai san sang sao se sen seng si song sou su suan sui sun suo " +
+        "ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun " +
+        "wa wai wan wang wei wen weng wo wu");
 
     private static readonly ParameterSpec[] ParameterSpecs =
     [
@@ -374,11 +409,25 @@ public sealed class DefaultMatchEngine : IMatchEngine
             return true;
         }
 
+        if (TryScoreInitials(query, alias, out var initialsScore))
+        {
+            tier = MatchTier.Initials;
+            score = initialsScore;
+            return true;
+        }
+
         if (fuzzyThreshold >= 1.0)
         {
             tier = MatchTier.None;
             score = 0;
             return false;
+        }
+
+        if (TryScoreFuzzyPinyin(query, alias, out var fuzzyPinyinScore))
+        {
+            tier = MatchTier.Fuzzy;
+            score = fuzzyPinyinScore;
+            return true;
         }
 
         var similarity = ComputeFuzzySimilarity(query, alias);
@@ -394,6 +443,258 @@ public sealed class DefaultMatchEngine : IMatchEngine
         tier = MatchTier.Fuzzy;
         score = FuzzyBase + FuzzyRange * normalizedSimilarity;
         return true;
+    }
+
+    private static bool TryScoreInitials(string query, string alias, out double score)
+    {
+        score = 0;
+        if (!IsAsciiLetters(query) || !IsAsciiLetters(alias))
+        {
+            return false;
+        }
+
+        var initialsSet = SegmentPinyinInitials(alias);
+        if (initialsSet.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var initials in initialsSet)
+        {
+            if (initials == query)
+            {
+                score = InitialsBase + InitialsRange;
+                return true;
+            }
+
+            if (initials.StartsWith(query, StringComparison.Ordinal))
+            {
+                var ratio = (double)query.Length / initials.Length;
+                var candidate = InitialsBase + InitialsRange * ratio;
+                if (candidate > score)
+                {
+                    score = candidate;
+                }
+            }
+        }
+
+        return score > 0;
+    }
+
+    private static bool TryScoreFuzzyPinyin(string query, string alias, out double score)
+    {
+        score = 0;
+        if (query.Length < 3 || !IsAsciiLetters(query) || !IsAsciiLetters(alias))
+        {
+            return false;
+        }
+
+        var normalizedQuery = NormalizePinyinFuzzy(query);
+        var normalizedAlias = NormalizePinyinFuzzy(alias);
+        if (normalizedQuery == normalizedAlias)
+        {
+            score = FuzzyPinyinBase + FuzzyPinyinRange;
+            return true;
+        }
+
+        if (normalizedAlias.StartsWith(normalizedQuery, StringComparison.Ordinal) ||
+            normalizedAlias.Contains(normalizedQuery, StringComparison.Ordinal))
+        {
+            var ratio = (double)normalizedQuery.Length / normalizedAlias.Length;
+            score = FuzzyPinyinBase + FuzzyPinyinRange * ratio;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string NormalizePinyinFuzzy(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length;)
+        {
+            if (i + 2 < value.Length)
+            {
+                var a = value[i];
+                var b = value[i + 1];
+                var c = value[i + 2];
+                if (a == 'a' && b == 'n' && c == 'g')
+                {
+                    builder.Append("an");
+                    i += 3;
+                    continue;
+                }
+
+                if (a == 'e' && b == 'n' && c == 'g')
+                {
+                    builder.Append("en");
+                    i += 3;
+                    continue;
+                }
+
+                if (a == 'i' && b == 'n' && c == 'g')
+                {
+                    builder.Append("in");
+                    i += 3;
+                    continue;
+                }
+            }
+
+            if (i + 1 < value.Length)
+            {
+                var a = value[i];
+                var b = value[i + 1];
+                if (a == 'z' && b == 'h')
+                {
+                    builder.Append('z');
+                    i += 2;
+                    continue;
+                }
+
+                if (a == 'c' && b == 'h')
+                {
+                    builder.Append('c');
+                    i += 2;
+                    continue;
+                }
+
+                if (a == 's' && b == 'h')
+                {
+                    builder.Append('s');
+                    i += 2;
+                    continue;
+                }
+            }
+
+            builder.Append(value[i]);
+            i++;
+        }
+
+        return builder.ToString();
+    }
+
+    private static HashSet<string> SegmentPinyinInitials(string input)
+    {
+        var length = input.Length;
+        if (length == 0)
+        {
+            return [];
+        }
+
+        var minSegments = new int[length + 1];
+        Array.Fill(minSegments, int.MaxValue);
+        var initialsByPosition = new HashSet<string>?[length + 1];
+        minSegments[0] = 0;
+        initialsByPosition[0] = new HashSet<string>(StringComparer.Ordinal) { string.Empty };
+
+        // Vowel-like letters (including v) may stand alone so "vivo" and "xuniji" (xun-i-ji)
+        // segment; consonant initials may not, so non-pinyin input such as "bzhan" fails.
+        var allowAnySingle = input.Any(char.IsAsciiDigit);
+
+        for (var i = 0; i < length; i++)
+        {
+            if (initialsByPosition[i] is not { } prefixes)
+            {
+                continue;
+            }
+
+            foreach (var (end, contribution) in EnumeratePinyinTokens(input, i, allowAnySingle))
+            {
+                var candidateSegments = minSegments[i] + 1;
+                if (candidateSegments < minSegments[end])
+                {
+                    minSegments[end] = candidateSegments;
+                    initialsByPosition[end] = new HashSet<string>(StringComparer.Ordinal);
+                }
+
+                if (candidateSegments == minSegments[end])
+                {
+                    foreach (var prefix in prefixes)
+                    {
+                        initialsByPosition[end]!.Add(prefix + contribution);
+                    }
+                }
+            }
+        }
+
+        // Each position keeps every initials string reachable with the fewest segments,
+        // so alternatives such as xun-i-ji and xu-ni-ji both survive.
+        return initialsByPosition[length] ?? [];
+    }
+
+    private static IEnumerable<(int End, string Contribution)> EnumeratePinyinTokens(
+        string input,
+        int start,
+        bool allowAnySingle)
+    {
+        var length = input.Length;
+        var ch = input[start];
+
+        if (char.IsAsciiDigit(ch))
+        {
+            var end = start + 1;
+            while (end < length && char.IsAsciiDigit(input[end]))
+            {
+                end++;
+            }
+
+            yield return (end, input[start..end]);
+            yield break;
+        }
+
+        if (!IsAsciiLetter(ch))
+        {
+            yield break;
+        }
+
+        var maxLength = Math.Min(MaxPinyinSyllableLength, length - start);
+        for (var tokenLength = maxLength; tokenLength >= 1; tokenLength--)
+        {
+            var candidate = input.Substring(start, tokenLength);
+            if (PinyinSyllables.Contains(candidate))
+            {
+                yield return (start + tokenLength, candidate[..1]);
+            }
+        }
+
+        if ((allowAnySingle || IsSingleLetterTokenLetter(ch)) && !PinyinSyllables.Contains(ch.ToString()))
+        {
+            yield return (start + 1, ch.ToString());
+        }
+    }
+
+    private static bool IsSingleLetterTokenLetter(char ch) =>
+        ch is 'a' or 'e' or 'i' or 'o' or 'u' or 'v';
+
+    private static bool IsAsciiLetter(char ch) => ch is >= 'a' and <= 'z';
+
+    private static bool IsAsciiLetters(string value)
+    {
+        if (value.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            if (!IsAsciiLetter(ch))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static HashSet<string> BuildPinyinSyllables(string data)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var syllable in data.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            result.Add(syllable);
+        }
+
+        return result;
     }
 
     private static double ComputeFuzzySimilarity(string query, string alias)
@@ -549,9 +850,10 @@ public sealed class DefaultMatchEngine : IMatchEngine
     {
         None = 0,
         Fuzzy = 1,
-        Contains = 2,
-        Prefix = 3,
-        Exact = 4
+        Initials = 2,
+        Contains = 3,
+        Prefix = 4,
+        Exact = 5
     }
 
     private sealed class ScoredEntry

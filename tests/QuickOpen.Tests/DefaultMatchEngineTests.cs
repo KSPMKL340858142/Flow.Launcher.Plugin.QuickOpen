@@ -401,4 +401,140 @@ public class DefaultMatchEngineTests
         Assert.Equal("jiasu", Assert.Single(entry.Aliases));
         Assert.Equal(stateBefore, state.ToJsonString());
     }
+
+    [Theory]
+    [InlineData("js", "jiasu")]
+    [InlineData("wjss", "wenjiansousuo")]
+    [InlineData("xnj", "xuniji")]
+    [InlineData("xij", "xuniji")]
+    [InlineData("xxt", "xuexitong")]
+    [InlineData("txhy", "tengxunhuiyi")]
+    [InlineData("bdwp", "baiduwangpan")]
+    public void Pinyin_initials_match_aliases(string query, string alias)
+    {
+        var entry = Make("1", "测试", alias);
+
+        var result = Assert.Single(Engine().Rank(query, [entry], new JsonObject(), Now));
+
+        Assert.Equal(entry.Id, result.EntryId);
+        Assert.Equal(alias, result.MatchedAlias);
+        Assert.Equal(60, result.Score, 6);
+    }
+
+    [Theory]
+    [InlineData("vivobgtj")]
+    [InlineData("vivobotj")]
+    public void Pinyin_initials_accept_all_minimal_segmentations(string query)
+    {
+        var entry = Make("1", "测试", "vivobangongtaojian");
+
+        var result = Assert.Single(Engine().Rank(query, [entry], new JsonObject(), Now));
+
+        Assert.Equal("vivobangongtaojian", result.MatchedAlias);
+        Assert.Equal(60, result.Score, 6);
+    }
+
+    [Fact]
+    public void Pinyin_initials_prefix_scores_below_exact()
+    {
+        var entry = Make("1", "测试", "wenjiansousuo");
+        var engine = Engine();
+
+        var exact = Assert.Single(engine.Rank("wjss", [entry], new JsonObject(), Now));
+        var prefix = Assert.Single(engine.Rank("wjs", [entry], new JsonObject(), Now));
+
+        Assert.Equal(60, exact.Score, 6);
+        Assert.InRange(prefix.Score, 50, 60);
+        Assert.True(prefix.Score < exact.Score);
+    }
+
+    [Fact]
+    public void Unsegmentable_query_does_not_enter_initials_tier()
+    {
+        var entry = Make("1", "测试", "bangzhu");
+        var engine = Engine();
+
+        var initials = Assert.Single(engine.Rank("bz", [entry], new JsonObject(), Now));
+        Assert.Equal(60, initials.Score, 6);
+
+        var results = engine.Rank("bzhan", [entry], new JsonObject(), Now);
+        Assert.DoesNotContain(results, result => result.Score >= 50);
+    }
+
+    [Fact]
+    public void Misspelled_pinyin_stays_in_fuzzy_tier()
+    {
+        var entry = Make("1", "加速", "jiasu");
+
+        var result = Assert.Single(Engine().Rank("jaisu", [entry], new JsonObject(), Now));
+
+        Assert.Equal("jiasu", result.MatchedAlias);
+        Assert.InRange(result.Score, 20, 45);
+    }
+
+    [Theory]
+    [InlineData("zichuanyun", "zhichuanyun")]
+    [InlineData("tenxun", "tengxun")]
+    [InlineData("tenxunhuiyi", "tengxunhuiyi")]
+    [InlineData("feisu", "feishu")]
+    public void Fuzzy_pinyin_matches_land_in_upper_fuzzy_band(string query, string alias)
+    {
+        var entry = Make("1", "测试", alias);
+
+        var result = Assert.Single(Engine().Rank(query, [entry], new JsonObject(), Now));
+
+        Assert.Equal(entry.Id, result.EntryId);
+        Assert.Equal(alias, result.MatchedAlias);
+        Assert.InRange(result.Score, 35, 45);
+    }
+
+    [Fact]
+    public void Fuzzy_pinyin_normalization_is_disabled_for_short_queries()
+    {
+        var s = Make("s", "S", "s");
+        var sh = Make("sh", "SH", "sh");
+        var z = Make("z", "Z", "z");
+        var zh = Make("zh", "ZH", "zh");
+        var engine = Engine();
+        var entries = new[] { sh, s, zh, z };
+
+        var singleS = engine.Rank("s", entries, new JsonObject(), Now);
+        Assert.Equal(["s", "sh"], singleS.Select(result => result.EntryId));
+        Assert.Equal(100, singleS[0].Score, 6);
+        Assert.InRange(singleS[1].Score, 80, 95);
+
+        var twoS = engine.Rank("sh", entries, new JsonObject(), Now);
+        var shHit = Assert.Single(twoS);
+        Assert.Equal("sh", shHit.EntryId);
+        Assert.Equal(100, shHit.Score, 6);
+
+        var singleZ = engine.Rank("z", entries, new JsonObject(), Now);
+        Assert.Equal(["z", "zh"], singleZ.Select(result => result.EntryId));
+        Assert.Equal(100, singleZ[0].Score, 6);
+        Assert.InRange(singleZ[1].Score, 80, 95);
+    }
+
+    [Fact]
+    public void Mixed_alphanumeric_aliases_are_skipped_by_initials()
+    {
+        var entry = Make("1", "3D建模", "3djianmo");
+
+        var results = Engine().Rank("3djm", [entry], new JsonObject(), Now);
+
+        Assert.DoesNotContain(results, result => result.Score >= 50);
+    }
+
+    [Theory]
+    [InlineData("jiasu", "jiasu")]
+    [InlineData("wx", "wx")]
+    [InlineData("vscode", "vscode")]
+    public void Exact_aliases_remain_full_score(string query, string alias)
+    {
+        var entry = Make("1", "测试", alias);
+
+        var result = Assert.Single(Engine().Rank(query, [entry], new JsonObject(), Now));
+
+        Assert.Equal(100, result.Score, 6);
+        Assert.Equal(alias, result.MatchedAlias);
+    }
 }
