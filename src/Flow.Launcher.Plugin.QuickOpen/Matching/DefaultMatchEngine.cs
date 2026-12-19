@@ -285,16 +285,34 @@ public sealed class DefaultMatchEngine : IMatchEngine
 
     private static List<string> GetSearchAliases(Entry entry)
     {
-        var aliases = entry.Aliases?
-            .Where(alias => !string.IsNullOrWhiteSpace(alias))
-            .ToList();
-
-        if (aliases is { Count: > 0 })
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        AddCandidate(entry.Name);
+        if (entry.Aliases is not null)
         {
-            return aliases;
+            foreach (var alias in entry.Aliases)
+            {
+                AddCandidate(alias);
+            }
         }
 
-        return string.IsNullOrWhiteSpace(entry.Name) ? [] : [entry.Name];
+        return result;
+
+        void AddCandidate(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            var key = Normalize(value);
+            if (key.Length == 0 || !seen.Add(key))
+            {
+                return;
+            }
+
+            result.Add(value);
+        }
     }
 
     private static void TryScoreEntry(

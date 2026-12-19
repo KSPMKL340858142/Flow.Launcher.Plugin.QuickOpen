@@ -66,9 +66,9 @@ public class DefaultMatchEngineTests
     }
 
     [Theory]
-    [InlineData("jaosu", "jiasu", "Watt Toolkit")]
-    [InlineData("vscidr", "vscode", "VS Code")]
-    public void Fuzzy_typos_match_acceptance_cases(string query, string alias, string name)
+    [InlineData("jaosu", "jiasu", "Watt Toolkit", "jiasu")]
+    [InlineData("vscidr", "vscode", "VS Code", "VS Code")]
+    public void Fuzzy_typos_match_acceptance_cases(string query, string alias, string name, string expectedAlias)
     {
         var entry = Make("1", name, alias);
 
@@ -76,7 +76,7 @@ public class DefaultMatchEngineTests
 
         var result = Assert.Single(results);
         Assert.Equal(entry.Id, result.EntryId);
-        Assert.Equal(alias, result.MatchedAlias);
+        Assert.Equal(expectedAlias, result.MatchedAlias);
         Assert.InRange(result.Score, 20, 45);
     }
 
@@ -269,14 +269,33 @@ public class DefaultMatchEngineTests
     }
 
     [Fact]
-    public void Entries_with_aliases_only_match_aliases()
+    public void Entries_match_name_and_aliases()
     {
         var entry = Make("1", "WPS Office", "wps");
         var engine = Engine();
 
         var byAlias = Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now));
         Assert.Equal("wps", byAlias.MatchedAlias);
-        Assert.Empty(engine.Rank("office", [entry], new JsonObject(), Now));
+        Assert.Equal(100, byAlias.Score, 6);
+
+        var byName = Assert.Single(engine.Rank("office", [entry], new JsonObject(), Now));
+        Assert.Equal("WPS Office", byName.MatchedAlias);
+        Assert.InRange(byName.Score, 60, 75);
+    }
+
+    [Fact]
+    public void Search_aliases_prefer_best_of_name_and_aliases()
+    {
+        var entry = Make("1", "WPS Office", "office");
+        var engine = Engine();
+
+        var exactAlias = Assert.Single(engine.Rank("office", [entry], new JsonObject(), Now));
+        Assert.Equal("office", exactAlias.MatchedAlias);
+        Assert.Equal(100, exactAlias.Score, 6);
+
+        var namePrefix = Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now));
+        Assert.Equal("WPS Office", namePrefix.MatchedAlias);
+        Assert.InRange(namePrefix.Score, 80, 95);
     }
 
     [Fact]
@@ -331,7 +350,7 @@ public class DefaultMatchEngineTests
     [Fact]
     public void Fuzzy_threshold_controls_weak_matches()
     {
-        var entry = Make("1", "Weak", "wpsoffice");
+        var entry = Make("1", "Other", "wpsoffice");
 
         Assert.Empty(Engine().Rank("wxy", [entry], new JsonObject(), Now));
 
