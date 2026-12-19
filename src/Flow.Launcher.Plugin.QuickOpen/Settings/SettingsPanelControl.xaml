@@ -178,87 +178,50 @@
                         Margin="2,4,2,6"
                         Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel
+                        <ItemsControl
+                            x:Name="ParametersList"
                             Grid.Column="0"
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource Color04B}"
-                                Text="{DynamicResource flowlauncher_plugin_quickopen_half_life}" />
-                            <TextBox
-                                x:Name="HalfLifeBox"
-                                Width="52"
-                                Margin="6,0,6,0"
-                                HorizontalContentAlignment="Center"
-                                KeyDown="OnParameterBoxKeyDown"
-                                LostFocus="OnParameterBoxLostFocus"
-                                Style="{StaticResource FieldTextBoxStyle}" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12"
-                                Foreground="{DynamicResource Color08B}"
-                                Text="{DynamicResource flowlauncher_plugin_quickopen_days}" />
-                        </StackPanel>
-
-                        <StackPanel
-                            Grid.Column="1"
-                            Margin="16,0,0,0"
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource Color04B}"
-                                Text="{DynamicResource flowlauncher_plugin_quickopen_boost_cap}" />
-                            <TextBox
-                                x:Name="BoostCapBox"
-                                Width="52"
-                                Margin="6,0,6,0"
-                                HorizontalContentAlignment="Center"
-                                KeyDown="OnParameterBoxKeyDown"
-                                LostFocus="OnParameterBoxLostFocus"
-                                Style="{StaticResource FieldTextBoxStyle}" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12"
-                                Foreground="{DynamicResource Color08B}"
-                                Text="%" />
-                        </StackPanel>
-
-                        <StackPanel
-                            Grid.Column="2"
-                            Margin="16,0,0,0"
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource Color04B}"
-                                Text="{DynamicResource flowlauncher_plugin_quickopen_fuzzy_threshold}" />
-                            <TextBox
-                                x:Name="FuzzyThresholdBox"
-                                Width="52"
-                                Margin="6,0,6,0"
-                                HorizontalContentAlignment="Center"
-                                KeyDown="OnParameterBoxKeyDown"
-                                LostFocus="OnParameterBoxLostFocus"
-                                Style="{StaticResource FieldTextBoxStyle}" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12"
-                                Foreground="{DynamicResource Color08B}"
-                                Text="%" />
-                        </StackPanel>
+                            VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel
+                                        Margin="0,0,16,0"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="12.5"
+                                            Foreground="{DynamicResource Color04B}"
+                                            Text="{Binding Label}" />
+                                        <TextBox
+                                            Width="52"
+                                            Margin="6,0,0,0"
+                                            HorizontalContentAlignment="Center"
+                                            KeyDown="OnParameterBoxKeyDown"
+                                            LostFocus="OnParameterBoxLostFocus"
+                                            Style="{StaticResource FieldTextBoxStyle}"
+                                            Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock
+                                            Margin="6,0,0,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource Color08B}"
+                                            Text="{Binding Unit}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
                         <TextBlock
-                            Grid.Column="3"
+                            Grid.Column="1"
                             Margin="16,0,0,0"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"

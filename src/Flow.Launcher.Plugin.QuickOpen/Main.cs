@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Flow.Launcher.Plugin;
+using Flow.Launcher.Plugin.QuickOpen.Matching;
 using Flow.Launcher.Plugin.QuickOpen.Models;
 using Flow.Launcher.Plugin.QuickOpen.Querying;
 using Flow.Launcher.Plugin.QuickOpen.Settings;
@@ -18,6 +19,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
 
     private PluginInitContext _context = null!;
     private EntryStore _store = null!;
+    private IMatchEngine _engine = null!;
     private QueryService _queryService = null!;
 
     public Task InitAsync(PluginInitContext context)
@@ -35,7 +37,9 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         }
 
         _store = new EntryStore(dataDirectory);
-        _queryService = new QueryService(_store);
+        _engine = new DefaultMatchEngine();
+        _engine.LoadSettings(_store.GetSettings());
+        _queryService = new QueryService(_store, _engine);
         return Task.CompletedTask;
     }
 
@@ -47,12 +51,17 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         }
 
         var matches = _queryService.Search(query.Search);
+        var entries = _store.GetEntriesSnapshot().ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         var results = new List<Result>(matches.Count);
 
         for (var index = 0; index < matches.Count; index++)
         {
             var match = matches[index];
-            var entry = match.Entry;
+            if (!entries.TryGetValue(match.EntryId, out var entry))
+            {
+                continue;
+            }
+
             results.Add(new Result
             {
                 Title = entry.Name,
@@ -81,7 +90,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
 
     public Control CreateSettingPanel()
     {
-        return new SettingsPanelControl(_store, Translate, Confirm);
+        return new SettingsPanelControl(_store, _engine, Translate, Confirm);
     }
 
     public string GetTranslatedPluginTitle() => Translate("flowlauncher_plugin_quickopen_plugin_name");

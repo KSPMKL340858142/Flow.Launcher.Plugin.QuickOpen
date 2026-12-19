@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Flow.Launcher.Plugin.QuickOpen.Matching;
+using System.Text.Json.Nodes;
 using Flow.Launcher.Plugin.QuickOpen.Models;
 
 namespace Flow.Launcher.Plugin.QuickOpen.Storage;
@@ -44,7 +44,7 @@ public sealed class EntryStore
     {
         lock (_lock)
         {
-            return _data.Entries.Select(entry => entry.Clone()).ToList();
+            return _data.Entries!.Select(entry => entry.Clone()).ToList();
         }
     }
 
@@ -57,15 +57,23 @@ public sealed class EntryStore
 
         lock (_lock)
         {
-            return _data.Entries.FirstOrDefault(entry => entry.Id == id)?.Clone();
+            return _data.Entries!.FirstOrDefault(entry => entry.Id == id)?.Clone();
         }
     }
 
-    public MatchParameters GetParameters()
+    public JsonObject GetSettings()
     {
         lock (_lock)
         {
-            return _data.Parameters.Clone();
+            return CloneJson(_data.Match?.Settings);
+        }
+    }
+
+    public JsonObject GetState()
+    {
+        lock (_lock)
+        {
+            return CloneJson(_data.Match?.State);
         }
     }
 
@@ -82,7 +90,7 @@ public sealed class EntryStore
         stored.Aliases ??= [];
         lock (_lock)
         {
-            _data.Entries.Add(stored);
+            _data.Entries!.Add(stored);
             Save();
         }
 
@@ -96,7 +104,7 @@ public sealed class EntryStore
 
         lock (_lock)
         {
-            var existing = _data.Entries.FirstOrDefault(entry => entry.Id == updated.Id);
+            var existing = _data.Entries!.FirstOrDefault(entry => entry.Id == updated.Id);
             if (existing is null)
             {
                 return false;
@@ -123,7 +131,7 @@ public sealed class EntryStore
         bool removed;
         lock (_lock)
         {
-            removed = _data.Entries.RemoveAll(entry => entry.Id == id) > 0;
+            removed = _data.Entries!.RemoveAll(entry => entry.Id == id) > 0;
             if (removed)
             {
                 Save();
@@ -138,50 +146,40 @@ public sealed class EntryStore
         return removed;
     }
 
-    public bool UpdateUsage(string? id, double usageCount, DateTime lastUsedUtc)
+    public void SetSettings(JsonObject settings)
     {
-        if (string.IsNullOrEmpty(id))
-        {
-            return false;
-        }
-
-        bool updated;
-        lock (_lock)
-        {
-            var existing = _data.Entries.FirstOrDefault(entry => entry.Id == id);
-            if (existing is null)
-            {
-                return false;
-            }
-
-            existing.UsageCount = usageCount;
-            existing.LastUsedUtc = NormalizeUtc(lastUsedUtc);
-            Save();
-            updated = true;
-        }
-
-        if (updated)
-        {
-            RaiseChanged();
-        }
-
-        return updated;
-    }
-
-    public void SetParameters(MatchParameters parameters)
-    {
-        ArgumentNullException.ThrowIfNull(parameters);
-
-        var normalized = parameters.Clone();
-        normalized.Normalize();
+        ArgumentNullException.ThrowIfNull(settings);
 
         lock (_lock)
         {
-            _data.Parameters = normalized;
+            var match = EnsureMatch();
+            match.Settings = CloneJson(settings);
             Save();
         }
 
         RaiseChanged();
+    }
+
+    public void SetState(JsonObject state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        lock (_lock)
+        {
+            var match = EnsureMatch();
+            match.State = CloneJson(state);
+            Save();
+        }
+
+        RaiseChanged();
+    }
+
+    private MatchData EnsureMatch()
+    {
+        _data.Match ??= new MatchData();
+        _data.Match.Settings ??= new JsonObject();
+        _data.Match.State ??= new JsonObject();
+        return _data.Match;
     }
 
     private void Load()
@@ -195,17 +193,29 @@ public sealed class EntryStore
         try
         {
             var json = File.ReadAllText(DataFilePath, Encoding.UTF8);
-            var loaded = JsonSerializer.Deserialize<StoreData>(json, _jsonOptions) ?? new StoreData();
-            loaded.Entries ??= [];
-            loaded.Parameters ??= new MatchParameters();
-            loaded.Parameters.Normalize();
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            });
 
-            loaded.Entries = loaded.Entries
-                .Where(entry => entry is not null)
-                .Select(SanitizeLoadedEntry)
-                .ToList();
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new JsonException("The store root must be a JSON object.");
+            }
 
-            _data = loaded;
+            var hasMatch = document.RootElement.EnumerateObject()
+                .Any(property => string.Equals(property.Name, "match", StringComparison.OrdinalIgnoreCase));
+
+            if (hasMatch)
+            {
+                LoadCurrent(json);
+            }
+            else
+            {
+                LoadLegacy(json);
+                TrySaveMigrated();
+            }
         }
         catch (JsonException)
         {
@@ -215,6 +225,91 @@ public sealed class EntryStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _data = new StoreData();
+        }
+    }
+
+    private void LoadCurrent(string json)
+    {
+        var loaded = JsonSerializer.Deserialize<StoreData>(json, _jsonOptions) ?? new StoreData();
+        loaded.Entries = (loaded.Entries ?? [])
+            .Where(entry => entry is not null)
+            .Select(SanitizeLoadedEntry)
+            .ToList();
+        loaded.Match ??= new MatchData();
+        loaded.Match.Settings ??= new JsonObject();
+        loaded.Match.State ??= new JsonObject();
+        _data = loaded;
+    }
+
+    private void LoadLegacy(string json)
+    {
+        var legacy = JsonSerializer.Deserialize<LegacyStoreData>(json, _jsonOptions) ?? new LegacyStoreData();
+        var entries = new List<Entry>();
+        var stateEntries = new JsonObject();
+
+        foreach (var raw in legacy.Entries ?? [])
+        {
+            if (raw is null)
+            {
+                continue;
+            }
+
+            var entry = SanitizeLoadedEntry(new Entry
+            {
+                Id = raw.Id ?? string.Empty,
+                Name = raw.Name ?? string.Empty,
+                Target = raw.Target ?? string.Empty,
+                Aliases = raw.Aliases?.Where(alias => alias is not null).Select(alias => alias!).ToList() ?? [],
+                Icon = raw.Icon ?? string.Empty
+            });
+            entries.Add(entry);
+
+            var usageCount = raw.UsageCount;
+            if (double.IsNaN(usageCount) || double.IsInfinity(usageCount) || usageCount < 0)
+            {
+                usageCount = 0;
+            }
+
+            var lastUsed = raw.LastUsedUtc is { } last ? NormalizeUtc(last) : (DateTime?)null;
+            if (usageCount > 0 || lastUsed is not null)
+            {
+                var usage = new JsonObject
+                {
+                    ["usageCount"] = usageCount
+                };
+                if (lastUsed is { } lastUsedUtc)
+                {
+                    usage["lastUsedUtc"] = JsonValue.Create(lastUsedUtc);
+                }
+
+                stateEntries[entry.Id] = usage;
+            }
+        }
+
+        _data = new StoreData
+        {
+            Version = 2,
+            Entries = entries,
+            Match = new MatchData
+            {
+                Version = 1,
+                Settings = legacy.Parameters is null ? new JsonObject() : CloneJson(legacy.Parameters),
+                State = new JsonObject
+                {
+                    ["entries"] = stateEntries
+                }
+            }
+        };
+    }
+
+    private void TrySaveMigrated()
+    {
+        try
+        {
+            Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -250,16 +345,6 @@ public sealed class EntryStore
             entry.Id = Guid.NewGuid().ToString("N");
         }
 
-        if (entry.LastUsedUtc is { } lastUsed && lastUsed.Kind != DateTimeKind.Utc)
-        {
-            entry.LastUsedUtc = NormalizeUtc(lastUsed);
-        }
-
-        if (double.IsNaN(entry.UsageCount) || double.IsInfinity(entry.UsageCount) || entry.UsageCount < 0)
-        {
-            entry.UsageCount = 0;
-        }
-
         return entry;
     }
 
@@ -270,6 +355,9 @@ public sealed class EntryStore
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
     };
 
+    private static JsonObject CloneJson(JsonObject? value) =>
+        value is null ? new JsonObject() : (JsonObject)JsonNode.Parse(value.ToJsonString())!;
+
     private void Save()
     {
         var directory = Path.GetDirectoryName(DataFilePath);
@@ -277,6 +365,12 @@ public sealed class EntryStore
         {
             Directory.CreateDirectory(directory);
         }
+
+        var match = EnsureMatch();
+        match.Settings ??= new JsonObject();
+        match.State ??= new JsonObject();
+        _data.Entries ??= [];
+        _data.Match = match;
 
         var json = JsonSerializer.Serialize(_data, _jsonOptions);
         var tempPath = DataFilePath + ".tmp";
@@ -307,10 +401,43 @@ public sealed class EntryStore
 
     private sealed class StoreData
     {
+        public int Version { get; set; } = 2;
+
+        public List<Entry>? Entries { get; set; } = [];
+
+        public MatchData? Match { get; set; } = new();
+    }
+
+    private sealed class MatchData
+    {
         public int Version { get; set; } = 1;
 
-        public MatchParameters Parameters { get; set; } = new();
+        public JsonObject? Settings { get; set; } = new();
 
-        public List<Entry> Entries { get; set; } = [];
+        public JsonObject? State { get; set; } = new();
+    }
+
+    private sealed class LegacyStoreData
+    {
+        public JsonObject? Parameters { get; set; }
+
+        public List<LegacyEntry?>? Entries { get; set; }
+    }
+
+    private sealed class LegacyEntry
+    {
+        public string? Id { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? Target { get; set; }
+
+        public List<string?>? Aliases { get; set; }
+
+        public string? Icon { get; set; }
+
+        public double UsageCount { get; set; }
+
+        public DateTime? LastUsedUtc { get; set; }
     }
 }

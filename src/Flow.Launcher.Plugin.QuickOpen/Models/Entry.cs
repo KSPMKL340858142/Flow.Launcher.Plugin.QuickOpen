@@ -12,18 +12,12 @@ public sealed class Entry
 
     public string Icon { get; set; } = string.Empty;
 
-    public double UsageCount { get; set; }
-
-    public DateTime? LastUsedUtc { get; set; }
-
     public Entry Clone() => new()
     {
         Id = Id,
         Name = Name,
         Target = Target,
         Aliases = [.. Aliases],
-        Icon = Icon,
-        UsageCount = UsageCount,
-        LastUsedUtc = LastUsedUtc
+        Icon = Icon
     };
 }

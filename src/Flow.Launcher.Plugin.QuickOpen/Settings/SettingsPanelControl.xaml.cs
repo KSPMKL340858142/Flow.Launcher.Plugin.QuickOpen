@@ -1,5 +1,8 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -18,20 +21,30 @@ public partial class SettingsPanelControl : UserControl
     ];
 
     private readonly EntryStore _store;
+    private readonly IMatchEngine _engine;
     private readonly Func<string, string> _translate;
     private readonly Func<string, string, MessageBoxResult> _confirm;
+    private readonly ObservableCollection<ParameterItem> _parameterItems;
     private string? _entriesSignature;
 
     public SettingsPanelControl(
         EntryStore store,
+        IMatchEngine engine,
         Func<string, string> translate,
         Func<string, string, MessageBoxResult> confirm)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _translate = translate ?? throw new ArgumentNullException(nameof(translate));
         _confirm = confirm ?? throw new ArgumentNullException(nameof(confirm));
 
         InitializeComponent();
+        _parameterItems = new ObservableCollection<ParameterItem>(
+            _engine.Parameters.Select(spec => new ParameterItem(
+                spec,
+                Translate(spec.LabelKey),
+                spec.UnitKey is null ? string.Empty : Translate(spec.UnitKey))));
+        ParametersList.ItemsSource = _parameterItems;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -116,29 +129,72 @@ public partial class SettingsPanelControl : UserControl
 
     private void RefreshParameterBoxes()
     {
-        var parameters = _store.GetParameters();
-        HalfLifeBox.Text = FormatNumber(parameters.HalfLifeDays);
-        BoostCapBox.Text = FormatNumber(parameters.BoostCapPercent);
-        FuzzyThresholdBox.Text = FormatNumber(parameters.FuzzyThresholdPercent);
+        var settings = _engine.SaveSettings();
+        foreach (var item in _parameterItems)
+        {
+            var value = TryGetSettingNumber(settings, item.Spec.Key) ?? item.Spec.Default;
+            item.Text = FormatNumber(value);
+        }
     }
 
     private void UpdateSummary()
     {
-        var parameters = _store.GetParameters();
+        var settings = _engine.SaveSettings();
         var template = Translate("flowlauncher_plugin_quickopen_fold_summary");
-        try
+        var parts = new List<string>(_parameterItems.Count);
+        foreach (var item in _parameterItems)
         {
-            FoldSummary.Text = string.Format(
-                CultureInfo.CurrentCulture,
-                template,
-                FormatNumber(parameters.HalfLifeDays),
-                FormatNumber(parameters.BoostCapPercent),
-                FormatNumber(parameters.FuzzyThresholdPercent));
+            var value = TryGetSettingNumber(settings, item.Spec.Key) ?? item.Spec.Default;
+            var valueText = FormatValueWithUnit(FormatNumber(value), item.Unit);
+            string part;
+            try
+            {
+                part = string.Format(CultureInfo.CurrentCulture, template, item.Label, valueText);
+            }
+            catch (FormatException)
+            {
+                part = $"{item.Label} {valueText}";
+            }
+
+            parts.Add(part);
         }
-        catch (FormatException)
+
+        FoldSummary.Text = string.Join(" · ", parts);
+    }
+
+    private static double? TryGetSettingNumber(JsonObject settings, string key)
+    {
+        if (settings[key] is not JsonValue value)
         {
-            FoldSummary.Text = template;
+            return null;
         }
+
+        if (value.TryGetValue<double>(out var doubleValue))
+        {
+            return doubleValue;
+        }
+
+        if (value.TryGetValue<long>(out var longValue))
+        {
+            return longValue;
+        }
+
+        if (value.TryGetValue<int>(out var intValue))
+        {
+            return intValue;
+        }
+
+        return null;
+    }
+
+    private static string FormatValueWithUnit(string number, string unit)
+    {
+        if (unit.Length == 0)
+        {
+            return number;
+        }
+
+        return unit == "%" ? number + "%" : $"{number} {unit}";
     }
 
     private void OnFoldToggleClick(object sender, RoutedEventArgs e)
@@ -176,24 +232,22 @@ public partial class SettingsPanelControl : UserControl
 
     private void CommitParameters()
     {
-        var current = _store.GetParameters();
-        var halfLife = TryParseNumber(HalfLifeBox.Text);
-        var boostCap = TryParseNumber(BoostCapBox.Text);
-        var fuzzyThreshold = TryParseNumber(FuzzyThresholdBox.Text);
-
-        var updated = new MatchParameters
+        var current = _engine.SaveSettings();
+        var requested = (JsonObject)current.DeepClone();
+        foreach (var item in _parameterItems)
         {
-            HalfLifeDays = halfLife ?? current.HalfLifeDays,
-            BoostCapPercent = boostCap ?? current.BoostCapPercent,
-            FuzzyThresholdPercent = fuzzyThreshold ?? current.FuzzyThresholdPercent
-        };
-        updated.Normalize();
+            var parsed = TryParseNumber(item.Text);
+            if (parsed is not null)
+            {
+                requested[item.Spec.Key] = parsed.Value;
+            }
+        }
 
-        if (Math.Abs(updated.HalfLifeDays - current.HalfLifeDays) > 1e-9 ||
-            Math.Abs(updated.BoostCapPercent - current.BoostCapPercent) > 1e-9 ||
-            Math.Abs(updated.FuzzyThresholdPercent - current.FuzzyThresholdPercent) > 1e-9)
+        _engine.LoadSettings(requested);
+        var normalized = _engine.SaveSettings();
+        if (!string.Equals(current.ToJsonString(), normalized.ToJsonString(), StringComparison.Ordinal))
         {
-            _store.SetParameters(updated);
+            _store.SetSettings(normalized);
         }
 
         RefreshParameterBoxes();
@@ -234,7 +288,7 @@ public partial class SettingsPanelControl : UserControl
 
     private void OpenCard(Entry? entry)
     {
-        var dialog = new EntryCardWindow(entry, _store, _translate, _confirm, GetPaletteColor(entry?.Id))
+        var dialog = new EntryCardWindow(entry, _store, _engine, _translate, _confirm, GetPaletteColor(entry?.Id))
         {
             Owner = Window.GetWindow(this)
         };
@@ -346,5 +400,40 @@ public partial class SettingsPanelControl : UserControl
         }
 
         return null;
+    }
+
+    private sealed class ParameterItem : INotifyPropertyChanged
+    {
+        private string _text = string.Empty;
+
+        public ParameterItem(ParameterSpec spec, string label, string unit)
+        {
+            Spec = spec;
+            Label = label;
+            Unit = unit;
+        }
+
+        public ParameterSpec Spec { get; }
+
+        public string Label { get; }
+
+        public string Unit { get; }
+
+        public string Text
+        {
+            get => _text;
+            set
+            {
+                if (_text == value)
+                {
+                    return;
+                }
+
+                _text = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 }

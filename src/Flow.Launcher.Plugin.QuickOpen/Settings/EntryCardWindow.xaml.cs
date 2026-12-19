@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Flow.Launcher.Plugin.QuickOpen.Matching;
 using Flow.Launcher.Plugin.QuickOpen.Models;
 using Flow.Launcher.Plugin.QuickOpen.Storage;
 using Microsoft.Win32;
@@ -15,6 +16,7 @@ namespace Flow.Launcher.Plugin.QuickOpen.Settings;
 public partial class EntryCardWindow : Window
 {
     private readonly EntryStore _store;
+    private readonly IMatchEngine _engine;
     private readonly Func<string, string> _translate;
     private readonly Func<string, string, MessageBoxResult> _confirm;
     private readonly bool _isNew;
@@ -29,11 +31,13 @@ public partial class EntryCardWindow : Window
     public EntryCardWindow(
         Entry? entry,
         EntryStore store,
+        IMatchEngine engine,
         Func<string, string> translate,
         Func<string, string, MessageBoxResult> confirm,
         string paletteColor)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _translate = translate ?? throw new ArgumentNullException(nameof(translate));
         _confirm = confirm ?? throw new ArgumentNullException(nameof(confirm));
         _iconBrush = CreateBrush(paletteColor);
@@ -55,7 +59,7 @@ public partial class EntryCardWindow : Window
         {
             _isNew = false;
             _entryId = entry.Id;
-            _usageCount = entry.UsageCount;
+            _usageCount = _engine.GetUsageDisplay(_store.GetState(), entry.Id) ?? 0;
             _storedName = entry.Name;
             _iconPath = entry.Icon ?? string.Empty;
             NameBox.Text = entry.Name;
@@ -261,8 +265,7 @@ public partial class EntryCardWindow : Window
             Name = name,
             Target = target,
             Aliases = [.. _aliases],
-            Icon = _iconPath,
-            UsageCount = _usageCount
+            Icon = _iconPath
         };
 
         if (_isNew)

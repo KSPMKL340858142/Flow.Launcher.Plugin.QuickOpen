@@ -60,29 +60,32 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
 
 ```
 src/Flow.Launcher.Plugin.QuickOpen/
-  Main.cs                 插件入口，查询结果映射与计数更新调用
-  Models/                 Entry 数据模型、输入解析
-  Storage/EntryStore.cs   条目与参数的 JSON 持久化（界面不直接读写 JSON）
-  Matching/MatchRanker.cs 匹配、排序、衰减计数与参数（可整体替换的算法文件）
-  Querying/QueryService.cs 查询与执行（只通过 MatchRanker 的公开接口做匹配/计数）
+  Main.cs                 插件入口与唯一装配点（选择引擎，创建查询与设置面板）
+  Models/Entry.cs         用户数据模型（Id / Name / Target / Aliases / Icon）
+  Storage/EntryStore.cs   条目与不透明 match JSON（settings + state）持久化，含旧格式迁移（界面不直接读写 JSON）
+  Matching/IMatchEngine.cs 匹配引擎契约（MatchHit、ParameterSpec、IMatchEngine）
+  Matching/DefaultMatchEngine.cs 默认匹配、排序、衰减、参数与状态（可整体替换的算法文件）
+  Querying/QueryService.cs 查询与执行（只依赖 IMatchEngine）
   Querying/ShellLauncher.cs Shell 打开目标
-  Settings/              设置面板（WPF UserControl）与名片弹窗
+  Settings/              设置面板（参数区按引擎动态生成）与名片弹窗
   Languages/             zh-cn.xaml / en.xaml
   Images/app.png         插件图标
-tests/QuickOpen.Tests/   匹配排序、存储、查询的单元测试
+tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的单元测试
 ```
+
+`quickopen.json` 当前结构为 `version: 2`，`entries` 只保存用户数据，`match.settings` / `match.state` 为引擎私有参数与状态的不透明 JSON。首次加载旧版文件（顶层 `parameters` 与条目上的 `usageCount` / `lastUsedUtc`）会自动迁移到新结构并保存，条目的使用计数与参数不丢失。
 
 ### 替换匹配排序算法
 
-`Matching/MatchRanker.cs` 集中了算法与全部参数（默认值、阈值、归一化、衰减、打分、排序）。
-对外契约：
+`Matching/DefaultMatchEngine.cs` 集中了默认算法、参数集合与状态模型；其余代码只依赖 `IMatchEngine` 契约：
 
-- `MatchParameters`：`HalfLifeDays`、`BoostCapPercent`、`FuzzyThresholdPercent`，以及默认值与限制
-- `ScoredEntry`：条目、匹配档位/匹配分、有效计数、使用提升、最终分（匹配分 + 使用提升，仅作展示；排序先比匹配分）、命中的简称
-- `MatchRanker.Rank(query, entries, parameters, utcNow)`：输入 + 条目列表 → 带分数的排序结果
-- `MatchRanker.RecordUse(entry, parameters, utcNow)`：执行后按惰性衰减更新计数与上次使用时间
+- `ParameterSpec`：`Key`、`LabelKey`、`Default`、`Min`、`Max`、`UnitKey`；设置面板按该列表动态生成参数项与摘要
+- `SaveSettings()` / `LoadSettings(json)`：引擎私有参数的读取与归一化（缺失/非法回退默认）
+- `Rank(query, entries, state, utcNow)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias)`；不修改条目与状态，不依赖当前时间
+- `RecordUse(state, entryId, utcNow)`：按惰性衰减返回新状态，不修改 `Entry`
+- `GetUsageDisplay(state, entryId)`：供名片显示使用次数
 
-替换这一个文件并保持上述公开契约，其余代码无需改动。
+替换 `DefaultMatchEngine.cs`（或提供另一个 `IMatchEngine` 实现并在 `Main.cs` 装配）即可换掉整套匹配、排序、参数与状态，`Storage`、`QueryService`、`Settings` 无需改动；`Storage` 只存取不透明的 settings/state JSON。
 
 ## 匹配与排序规则
 

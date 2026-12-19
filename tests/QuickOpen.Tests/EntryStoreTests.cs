@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Json.Nodes;
 using Flow.Launcher.Plugin.QuickOpen.Matching;
 using Flow.Launcher.Plugin.QuickOpen.Models;
 using Flow.Launcher.Plugin.QuickOpen.Storage;
@@ -19,19 +20,28 @@ public sealed class EntryStoreTests : IDisposable
     }
 
     [Fact]
-    public void Json_roundtrip_preserves_entries_and_parameters_without_bom()
+    public void Json_roundtrip_preserves_entries_settings_and_state_without_bom()
     {
         var store = new EntryStore(_tempDirectory);
-        store.SetParameters(new MatchParameters { HalfLifeDays = 3, BoostCapPercent = 30, FuzzyThresholdPercent = 35 });
+        store.SetSettings(new JsonObject { ["halfLifeDays"] = 3, ["boostCapPercent"] = 30, ["fuzzyThresholdPercent"] = 35 });
         var lastUsed = new DateTime(2026, 12, 19, 1, 2, 3, DateTimeKind.Utc);
+        store.SetState(new JsonObject
+        {
+            ["entries"] = new JsonObject
+            {
+                ["state-entry"] = new JsonObject
+                {
+                    ["usageCount"] = 2.5,
+                    ["lastUsedUtc"] = JsonValue.Create(lastUsed)
+                }
+            }
+        });
         var added = store.AddEntry(new Entry
         {
             Name = "加速",
             Target = @"C:\Tools\Watt Toolkit.lnk",
             Aliases = ["加速", "js", "jiasu"],
-            Icon = @"C:\icons\watt.png",
-            UsageCount = 2.5,
-            LastUsedUtc = lastUsed
+            Icon = @"C:\icons\watt.png"
         });
 
         var bytes = File.ReadAllBytes(store.DataFilePath);
@@ -39,6 +49,8 @@ public sealed class EntryStoreTests : IDisposable
         var json = Encoding.UTF8.GetString(bytes);
         Assert.Contains("\"name\": \"加速\"", json);
         Assert.Contains("\"aliases\"", json);
+        Assert.Contains("\"settings\"", json);
+        Assert.Contains("\"state\"", json);
 
         var reloaded = new EntryStore(_tempDirectory);
         var entry = Assert.Single(reloaded.GetEntriesSnapshot());
@@ -47,17 +59,20 @@ public sealed class EntryStoreTests : IDisposable
         Assert.Equal(@"C:\Tools\Watt Toolkit.lnk", entry.Target);
         Assert.Equal(["加速", "js", "jiasu"], entry.Aliases);
         Assert.Equal(@"C:\icons\watt.png", entry.Icon);
-        Assert.Equal(2.5, entry.UsageCount);
-        Assert.Equal(lastUsed, entry.LastUsedUtc);
 
-        var parameters = reloaded.GetParameters();
-        Assert.Equal(3, parameters.HalfLifeDays);
-        Assert.Equal(30, parameters.BoostCapPercent);
-        Assert.Equal(35, parameters.FuzzyThresholdPercent);
+        var settings = reloaded.GetSettings();
+        Assert.Equal(3, settings["halfLifeDays"]!.GetValue<double>());
+        Assert.Equal(30, settings["boostCapPercent"]!.GetValue<double>());
+        Assert.Equal(35, settings["fuzzyThresholdPercent"]!.GetValue<double>());
+
+        var state = reloaded.GetState();
+        var usage = state["entries"]!["state-entry"]!.AsObject();
+        Assert.Equal(2.5, usage["usageCount"]!.GetValue<double>());
+        Assert.Equal(lastUsed, usage["lastUsedUtc"]!.GetValue<DateTime>().ToUniversalTime());
     }
 
     [Fact]
-    public void Crud_supports_duplicate_targets_and_preserves_usage_on_edit()
+    public void Crud_supports_duplicate_targets_and_preserves_fields_on_edit()
     {
         var store = new EntryStore(_tempDirectory);
         var first = store.AddEntry(new Entry { Name = "One", Target = "C:\\same.exe", Aliases = ["one", "one"] });
@@ -67,13 +82,11 @@ public sealed class EntryStoreTests : IDisposable
         Assert.Equal(2, snapshot.Count);
         Assert.Equal(["one", "one"], snapshot[0].Aliases);
 
-        store.UpdateUsage(first.Id, 7, new DateTime(2026, 12, 19, 0, 0, 0, DateTimeKind.Utc));
         var updated = store.GetEntrySnapshot(first.Id)!;
         updated.Name = "One Edited";
         updated.Target = "C:\\changed.exe";
         updated.Aliases = ["o", "one2"];
         updated.Icon = "C:\\i.ico";
-        updated.UsageCount = 999;
         Assert.True(store.UpdateEntry(updated));
 
         var afterEdit = store.GetEntrySnapshot(first.Id)!;
@@ -81,7 +94,6 @@ public sealed class EntryStoreTests : IDisposable
         Assert.Equal("C:\\changed.exe", afterEdit.Target);
         Assert.Equal(["o", "one2"], afterEdit.Aliases);
         Assert.Equal("C:\\i.ico", afterEdit.Icon);
-        Assert.Equal(7, afterEdit.UsageCount);
 
         Assert.True(store.DeleteEntry(second.Id));
         Assert.Single(store.GetEntriesSnapshot());
@@ -93,13 +105,15 @@ public sealed class EntryStoreTests : IDisposable
     {
         var store = new EntryStore(_tempDirectory);
         Assert.Empty(store.GetEntriesSnapshot());
-        Assert.Equal(MatchParameters.DefaultHalfLifeDays, store.GetParameters().HalfLifeDays);
+        Assert.Empty(store.GetSettings());
+        Assert.Empty(store.GetState());
 
         Directory.CreateDirectory(_tempDirectory);
         File.WriteAllText(Path.Combine(_tempDirectory, "quickopen.json"), "this is not json");
         var corrupted = new EntryStore(_tempDirectory);
         Assert.Empty(corrupted.GetEntriesSnapshot());
-        Assert.Equal(MatchParameters.DefaultBoostCapPercent, corrupted.GetParameters().BoostCapPercent);
+        Assert.Empty(corrupted.GetSettings());
+        Assert.Empty(corrupted.GetState());
     }
 
     [Fact]
@@ -133,6 +147,74 @@ public sealed class EntryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Legacy_json_is_migrated_into_settings_and_state()
+    {
+        Directory.CreateDirectory(_tempDirectory);
+        var lastUsed = new DateTime(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
+        File.WriteAllText(
+            Path.Combine(_tempDirectory, "quickopen.json"),
+            """
+            {
+              "version": 1,
+              "parameters": { "halfLifeDays": 5, "boostCapPercent": 15 },
+              "entries": [
+                {
+                  "id": "legacy-1",
+                  "name": "加速",
+                  "target": "C:\\Tools\\Watt Toolkit.lnk",
+                  "aliases": ["js", "jiasu"],
+                  "icon": "C:\\icons\\watt.png",
+                  "usageCount": 8,
+                  "lastUsedUtc": "2026-12-12T12:00:00Z"
+                },
+                {
+                  "id": "legacy-2",
+                  "name": "微信",
+                  "target": "C:\\WeChat.lnk",
+                  "aliases": [],
+                  "icon": "",
+                  "usageCount": 0,
+                  "lastUsedUtc": null
+                }
+              ]
+            }
+            """);
+
+        var store = new EntryStore(_tempDirectory);
+
+        var entries = store.GetEntriesSnapshot();
+        Assert.Equal(2, entries.Count);
+        Assert.Equal("legacy-1", entries[0].Id);
+        Assert.Equal("加速", entries[0].Name);
+        Assert.Equal(@"C:\Tools\Watt Toolkit.lnk", entries[0].Target);
+        Assert.Equal(["js", "jiasu"], entries[0].Aliases);
+        Assert.Equal(@"C:\icons\watt.png", entries[0].Icon);
+        Assert.Equal("legacy-2", entries[1].Id);
+        Assert.Equal("微信", entries[1].Name);
+
+        var engine = new DefaultMatchEngine();
+        engine.LoadSettings(store.GetSettings());
+        var saved = engine.SaveSettings();
+        Assert.Equal(5, saved["halfLifeDays"]!.GetValue<double>());
+        Assert.Equal(15, saved["boostCapPercent"]!.GetValue<double>());
+        Assert.Equal(50, saved["fuzzyThresholdPercent"]!.GetValue<double>());
+        Assert.Equal(8, engine.GetUsageDisplay(store.GetState(), "legacy-1")!.Value, 6);
+        Assert.Null(engine.GetUsageDisplay(store.GetState(), "legacy-2"));
+        var decayed = engine.RecordUse(store.GetState(), "legacy-1", lastUsed.AddDays(5));
+        Assert.Equal(5, engine.GetUsageDisplay(decayed, "legacy-1")!.Value, 6);
+
+        var root = JsonNode.Parse(File.ReadAllText(store.DataFilePath))!.AsObject();
+        Assert.False(root["entries"]![0]!.AsObject().ContainsKey("usageCount"));
+        Assert.False(root["entries"]![0]!.AsObject().ContainsKey("lastUsedUtc"));
+        Assert.Equal(5, root["match"]!["settings"]!["halfLifeDays"]!.GetValue<double>());
+        Assert.Equal(8, root["match"]!["state"]!["entries"]!["legacy-1"]!["usageCount"]!.GetValue<double>());
+
+        var reloaded = new EntryStore(_tempDirectory);
+        Assert.Equal("加速", reloaded.GetEntriesSnapshot()[0].Name);
+        Assert.Equal(8, reloaded.GetState()["entries"]!["legacy-1"]!["usageCount"]!.GetValue<double>());
+    }
+
+    [Fact]
     public void Missing_fuzzy_threshold_in_old_json_falls_back_to_default()
     {
         Directory.CreateDirectory(_tempDirectory);
@@ -147,22 +229,39 @@ public sealed class EntryStoreTests : IDisposable
             """);
 
         var store = new EntryStore(_tempDirectory);
+        var engine = new DefaultMatchEngine();
+        engine.LoadSettings(store.GetSettings());
+        var saved = engine.SaveSettings();
 
-        Assert.Equal(5, store.GetParameters().HalfLifeDays);
-        Assert.Equal(15, store.GetParameters().BoostCapPercent);
-        Assert.Equal(MatchParameters.DefaultFuzzyThresholdPercent, store.GetParameters().FuzzyThresholdPercent);
+        Assert.Equal(5, saved["halfLifeDays"]!.GetValue<double>());
+        Assert.Equal(15, saved["boostCapPercent"]!.GetValue<double>());
+        Assert.Equal(50, saved["fuzzyThresholdPercent"]!.GetValue<double>());
     }
 
     [Fact]
-    public void Set_parameters_clamps_values_and_persists()
+    public void Settings_and_state_are_isolated_clones_and_persisted()
     {
         var store = new EntryStore(_tempDirectory);
-        store.SetParameters(new MatchParameters { HalfLifeDays = -5, BoostCapPercent = 999, FuzzyThresholdPercent = 999 });
+        var settings = new JsonObject { ["halfLifeDays"] = 3, ["boostCapPercent"] = 30 };
+        var state = new JsonObject { ["entries"] = new JsonObject { ["a"] = new JsonObject { ["usageCount"] = 2 } } };
 
+        store.SetSettings(settings);
+        store.SetState(state);
+        settings["halfLifeDays"] = 99;
+        state["entries"]!["a"]!["usageCount"] = 99;
+        state["entries"]!["a"]!["extra"] = true;
+
+        var storedSettings = store.GetSettings();
+        var storedState = store.GetState();
+        Assert.Equal(3, storedSettings["halfLifeDays"]!.GetValue<double>());
+        Assert.Equal(2, storedState["entries"]!["a"]!["usageCount"]!.GetValue<double>());
+        Assert.Null(storedState["entries"]!["a"]!["extra"]);
+
+        storedSettings["halfLifeDays"] = 88;
+        storedState["entries"]!["a"]!["usageCount"] = 88;
         var reloaded = new EntryStore(_tempDirectory);
-        Assert.Equal(1, reloaded.GetParameters().HalfLifeDays);
-        Assert.Equal(100, reloaded.GetParameters().BoostCapPercent);
-        Assert.Equal(100, reloaded.GetParameters().FuzzyThresholdPercent);
+        Assert.Equal(3, reloaded.GetSettings()["halfLifeDays"]!.GetValue<double>());
+        Assert.Equal(2, reloaded.GetState()["entries"]!["a"]!["usageCount"]!.GetValue<double>());
     }
 
     [Fact]
@@ -174,8 +273,8 @@ public sealed class EntryStoreTests : IDisposable
 
         var entry = store.AddEntry(new Entry { Name = "A", Target = "a", Aliases = ["a"] });
         store.UpdateEntry(entry);
-        store.SetParameters(new MatchParameters());
-        store.UpdateUsage(entry.Id, 2, DateTime.UtcNow);
+        store.SetSettings(new JsonObject());
+        store.SetState(new JsonObject());
         store.DeleteEntry(entry.Id);
 
         Assert.Equal(5, count);

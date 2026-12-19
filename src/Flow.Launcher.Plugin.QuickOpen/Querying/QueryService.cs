@@ -6,17 +6,19 @@ namespace Flow.Launcher.Plugin.QuickOpen.Querying;
 public sealed class QueryService
 {
     private readonly EntryStore _store;
+    private readonly IMatchEngine _engine;
     private readonly Func<string, bool> _openTarget;
 
-    public QueryService(EntryStore store, Func<string, bool>? openTarget = null)
+    public QueryService(EntryStore store, IMatchEngine engine, Func<string, bool>? openTarget = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _openTarget = openTarget ?? ShellLauncher.TryOpen;
     }
 
-    public IReadOnlyList<ScoredEntry> Search(string? query) => Search(query, DateTime.UtcNow);
+    public IReadOnlyList<MatchHit> Search(string? query) => Search(query, DateTime.UtcNow);
 
-    public IReadOnlyList<ScoredEntry> Search(string? query, DateTime utcNow)
+    public IReadOnlyList<MatchHit> Search(string? query, DateTime utcNow)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -24,8 +26,7 @@ public sealed class QueryService
         }
 
         var entries = _store.GetEntriesSnapshot();
-        var parameters = _store.GetParameters();
-        return MatchRanker.Rank(query, entries, parameters, utcNow);
+        return _engine.Rank(query, entries, _store.GetState(), utcNow);
     }
 
     public bool Open(string? entryId) => Open(entryId, DateTime.UtcNow);
@@ -43,15 +44,8 @@ public sealed class QueryService
             return false;
         }
 
-        var parameters = _store.GetParameters();
-        var updated = snapshot.Clone();
-        MatchRanker.RecordUse(updated, parameters, utcNow);
-
-        if (updated.LastUsedUtc is { } lastUsedUtc)
-        {
-            _store.UpdateUsage(entryId, updated.UsageCount, lastUsedUtc);
-        }
-
+        var state = _engine.RecordUse(_store.GetState(), snapshot.Id, utcNow);
+        _store.SetState(state);
         return true;
     }
 }
