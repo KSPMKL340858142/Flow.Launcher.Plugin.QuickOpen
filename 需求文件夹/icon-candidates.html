@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>图标方案 — 学原生风格（彩色扁平物体）</title>
+<style>
+  body{margin:0;background:#202020;color:#fff;font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:20px}
+  h1{font-size:14px;font-weight:600;color:#cfcfcf;margin:0}
+  .row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
+  .cand{width:250px;background:#2b2b2b;border:1px solid #3a3a3a;border-radius:6px;padding:18px 14px 14px;display:flex;flex-direction:column;align-items:center;gap:10px}
+  .sizes{display:flex;align-items:flex-end;gap:18px}
+  .sizes .lbl{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:#777}
+  .nm{font-size:14px;font-weight:600}
+  .ds{font-size:11.5px;color:#878787;text-align:center;line-height:1.5}
+  /* 模拟插件卡片一行 */
+  .pline{display:flex;align-items:center;gap:12px;width:520px;background:#2b2b2b;border-radius:4px;padding:12px 14px;margin-top:4px}
+  .pline .t{flex:1}
+  .pline .n{font-size:15px;font-weight:600}
+  .pline .d{font-size:12px;color:#878787}
+</style>
+</head>
+<body>
+  <h1>学原生风格：彩色扁平「物体」，不是线框不是徽章</h1>
+  <div class="row">
+
+    <!-- A 标签卡 -->
+    <div class="cand">
+      <div class="sizes">
+        <div class="lbl">
+          <svg width="32" height="32" viewBox="0 0 48 48">
+            <path d="M6 10a4 4 0 0 1 4-4h17.4a3 3 0 0 1 2.1.9l12.6 12.6a3 3 0 0 1 0 4.2L27.7 38.1a3 3 0 0 1-4.2 0L6.9 21.5A3 3 0 0 1 6 19.4z" fill="#f5a623"/>
+            <circle cx="16" cy="16" r="3.6" fill="#fff" opacity=".95"/>
+            <path d="M22 27l6-6-6-6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(4,4) rotate(0)"/>
+          </svg>
+          32
+        </div>
+        <div class="lbl">
+          <svg width="48" height="48" viewBox="0 0 48 48">
+            <path d="M6 10a4 4 0 0 1 4-4h17.4a3 3 0 0 1 2.1.9l12.6 12.6a3 3 0 0 1 0 4.2L27.7 38.1a3 3 0 0 1-4.2 0L6.9 21.5A3 3 0 0 1 6 19.4z" fill="#f5a623"/>
+            <circle cx="16" cy="16" r="3.6" fill="#fff" opacity=".95"/>
+            <path d="M22 27l6-6-6-6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(4,4) rotate(0)"/>
+          </svg>
+          48
+        </div>
+      </div>
+      <div class="nm">A 标签牌</div>
+      <div class="ds">橙黄挂牌 + 白圆孔 + 白色箭头<br>“贴个名，指过去”</div>
+    </div>
+
+    <!-- B 回车键帽 -->
+    <div class="cand">
+      <div class="sizes">
+        <div class="lbl">
+          <svg width="32" height="32" viewBox="0 0 48 48">
+            <rect x="5" y="12" width="38" height="26" rx="6" fill="#3a86e8"/>
+            <rect x="5" y="12" width="38" height="11" rx="6" fill="#5aa0ff"/>
+            <path d="M30 22v6a2 2 0 0 1-2 2H16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M20 26l-4.5 4 4.5 4" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          32
+        </div>
+        <div class="lbl">
+          <svg width="48" height="48" viewBox="0 0 48 48">
+            <rect x="5" y="12" width="38" height="26" rx="6" fill="#3a86e8"/>
+            <rect x="5" y="12" width="38" height="11" rx="6" fill="#5aa0ff"/>
+            <path d="M30 22v6a2 2 0 0 1-2 2H16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M20 26l-4.5 4 4.5 4" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          48
+        </div>
+      </div>
+      <div class="nm">B 回车键帽</div>
+      <div class="ds">蓝色键帽 + 白色 ↵ 箭头<br>“敲一下就开”</div>
+    </div>
+
+    <!-- C 门 + 箭头 -->
+    <div class="cand">
+      <div class="sizes">
+        <div class="lbl">
+          <svg width="32" height="32" viewBox="0 0 48 48">
+            <rect x="8" y="6" width="20" height="36" rx="3" fill="#3fa34d"/>
+            <rect x="11" y="10" width="14" height="28" rx="1.6" fill="#2f7f3b"/>
+            <circle cx="23" cy="25" r="1.8" fill="#ffd54a"/>
+            <path d="M27 24h12" stroke="#ffd54a" stroke-width="3.4" stroke-linecap="round"/>
+            <path d="M35 19l5 5-5 5" fill="none" stroke="#ffd54a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          32
+        </div>
+        <div class="lbl">
+          <svg width="48" height="48" viewBox="0 0 48 48">
+            <rect x="8" y="6" width="20" height="36" rx="3" fill="#3fa34d"/>
+            <rect x="11" y="10" width="14" height="28" rx="1.6" fill="#2f7f3b"/>
+            <circle cx="23" cy="25" r="1.8" fill="#ffd54a"/>
+            <path d="M27 24h12" stroke="#ffd54a" stroke-width="3.4" stroke-linecap="round"/>
+            <path d="M35 19l5 5-5 5" fill="none" stroke="#ffd54a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          48
+        </div>
+      </div>
+      <div class="nm">C 开着的门</div>
+      <div class="ds">绿色门 + 黄色箭头<br>“打开”的字面意思</div>
+    </div>
+
+  </div>
+
+  <div class="pline">
+    <svg width="32" height="32" viewBox="0 0 48 48">
+      <rect x="5" y="12" width="38" height="26" rx="6" fill="#3a86e8"/>
+      <rect x="5" y="12" width="38" height="11" rx="6" fill="#5aa0ff"/>
+      <path d="M30 22v6a2 2 0 0 1-2 2H16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M20 26l-4.5 4 4.5 4" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="t"><div class="n">快捷打开</div><div class="d">输入自己起的词，打开程序、文件夹或网址</div></div>
+  </div>
+  <div class="pline">
+    <svg width="32" height="32" viewBox="0 0 48 48">
+      <path d="M8 10a4 4 0 0 1 4-4h14a3 3 0 0 1 2.1.9l12.6 12.6a3 3 0 0 1 0 4.2L27.7 38.1a3 3 0 0 1-4.2 0L6.9 21.5A3 3 0 0 1 6 19.4z" fill="#f5a623"/>
+      <circle cx="16" cy="16" r="3.4" fill="#fff"/>
+    </svg>
+    <div class="t"><div class="n">快捷打开</div><div class="d">输入自己起的词，打开程序、文件夹或网址</div></div>
+  </div>
+</body>
+</html>
