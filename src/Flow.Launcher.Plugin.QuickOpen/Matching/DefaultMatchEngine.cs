@@ -33,6 +33,9 @@ public sealed class DefaultMatchEngine : IMatchEngine
     private const double FuzzyPinyinRange = 10;
     private const double FuzzyBase = 20;
     private const double FuzzyRange = 25;
+    // Mid-word sliding-window matches are weaker than word-start typos; penalize them so a
+    // prefix typo ("dep" -> DeepSeek) beats an accidental mid-word match ("qoder").
+    private const double NonBoundaryFuzzyPenalty = 0.2;
     private const int MaxPinyinSyllableLength = 6;
 
     private static readonly HashSet<string> PinyinSyllables = BuildPinyinSyllables(
@@ -364,13 +367,13 @@ public sealed class DefaultMatchEngine : IMatchEngine
 
         foreach (var alias in aliases)
         {
-            var normalizedAlias = Normalize(alias);
+            var (normalizedAlias, wordStarts) = NormalizeWithWordStarts(alias);
             if (normalizedAlias.Length == 0)
             {
                 continue;
             }
 
-            if (!TryScoreAlias(normalizedQuery, normalizedAlias, fuzzyThreshold, out var candidateTier, out var candidateScore))
+            if (!TryScoreAlias(normalizedQuery, normalizedAlias, wordStarts, fuzzyThreshold, out var candidateTier, out var candidateScore))
             {
                 continue;
             }
@@ -384,7 +387,13 @@ public sealed class DefaultMatchEngine : IMatchEngine
         }
     }
 
-    private static bool TryScoreAlias(string query, string alias, double fuzzyThreshold, out MatchTier tier, out double score)
+    private static bool TryScoreAlias(
+        string query,
+        string alias,
+        bool[] wordStarts,
+        double fuzzyThreshold,
+        out MatchTier tier,
+        out double score)
     {
         var ratio = (double)query.Length / alias.Length;
 
@@ -430,7 +439,7 @@ public sealed class DefaultMatchEngine : IMatchEngine
             return true;
         }
 
-        var similarity = ComputeFuzzySimilarity(query, alias);
+        var similarity = ComputeFuzzySimilarity(query, alias, wordStarts);
         if (similarity <= fuzzyThreshold)
         {
             tier = MatchTier.None;
@@ -697,7 +706,7 @@ public sealed class DefaultMatchEngine : IMatchEngine
         return result;
     }
 
-    private static double ComputeFuzzySimilarity(string query, string alias)
+    private static double ComputeFuzzySimilarity(string query, string alias, bool[] wordStarts)
     {
         if (query.Length >= alias.Length)
         {
@@ -705,11 +714,17 @@ public sealed class DefaultMatchEngine : IMatchEngine
             return 1.0 - (double)DamerauLevenshteinDistance(query, alias) / maxLength;
         }
 
+        var applyBoundaryPenalty = IsAsciiLetters(query) && IsAsciiLetters(alias);
         var best = 0.0;
         for (var start = 0; start + query.Length <= alias.Length; start++)
         {
             var distance = DamerauLevenshteinDistance(query, alias.Substring(start, query.Length));
             var similarity = 1.0 - (double)distance / query.Length;
+            if (applyBoundaryPenalty && (start >= wordStarts.Length || !wordStarts[start]))
+            {
+                similarity -= NonBoundaryFuzzyPenalty;
+            }
+
             if (similarity > best)
             {
                 best = similarity;
@@ -721,7 +736,7 @@ public sealed class DefaultMatchEngine : IMatchEngine
             }
         }
 
-        return best;
+        return Math.Max(0.0, best);
     }
 
     private static double GetEffectiveUsageCount(UsageState? usage, MatchParameters parameters, DateTime nowUtc)
@@ -804,6 +819,51 @@ public sealed class DefaultMatchEngine : IMatchEngine
         }
 
         return builder.ToString();
+    }
+
+    private static (string Normalized, bool[] WordStarts) NormalizeWithWordStarts(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return (string.Empty, []);
+        }
+
+        var normalized = value.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var builder = new StringBuilder(normalized.Length);
+        var starts = new List<int>();
+        var atWordStart = true;
+        foreach (var ch in normalized)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                atWordStart = true;
+                continue;
+            }
+
+            if (atWordStart)
+            {
+                starts.Add(builder.Length);
+                atWordStart = false;
+            }
+
+            builder.Append(ch);
+            if (!char.IsLetterOrDigit(ch))
+            {
+                atWordStart = true;
+            }
+        }
+
+        var result = builder.ToString();
+        var wordStarts = new bool[result.Length];
+        foreach (var start in starts)
+        {
+            if (start < wordStarts.Length)
+            {
+                wordStarts[start] = true;
+            }
+        }
+
+        return (result, wordStarts);
     }
 
     private static int DamerauLevenshteinDistance(string source, string target)

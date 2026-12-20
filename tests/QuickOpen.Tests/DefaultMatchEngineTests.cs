@@ -537,4 +537,22 @@ public class DefaultMatchEngineTests
         Assert.Equal(100, result.Score, 6);
         Assert.Equal(alias, result.MatchedAlias);
     }
+
+    [Fact]
+    public void Midword_fuzzy_noise_does_not_outrank_prefix_typo()
+    {
+        var deepSeek = Make("deepseek", "DeepSeek", "ds");
+        var qoder = Make("qoder", "Qoder CN");
+        var edge = Make("edge", "Microsoft Edge", "浏览器", "liulanqi");
+        var state = StateWith("qoder", 100);
+        var engine = Engine();
+
+        var dee = Assert.Single(engine.Rank("dee", [qoder, edge, deepSeek], state, Now));
+        Assert.Equal("deepseek", dee.EntryId);
+        Assert.InRange(dee.Score, 80, 95);
+
+        var dep = Assert.Single(engine.Rank("dep", [qoder, edge, deepSeek], state, Now));
+        Assert.Equal("deepseek", dep.EntryId);
+        Assert.InRange(dep.Score, 20, 45);
+    }
 }
