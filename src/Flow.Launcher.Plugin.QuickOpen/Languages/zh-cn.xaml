@@ -4,6 +4,8 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_plugin_name">快捷打开</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_plugin_description">输入自己起的词，打开程序、文件夹或网址</system:String>
 
+    <system:String x:Key="flowlauncher_plugin_quickopen_search_hint">搜索名称或简称</system:String>
+
     <system:String x:Key="flowlauncher_plugin_quickopen_drop_hint">拖入快捷方式、程序或文件夹</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_add">＋ 添加</system:String>
 
@@ -39,6 +41,7 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_save">保存</system:String>
 
     <system:String x:Key="flowlauncher_plugin_quickopen_icon_tooltip">点击选择图标，右键恢复默认</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_retry_icon">重试获取图标</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_choose_icon_title">选择图标</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_icon_filter">图片 / 图标|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif|所有文件|*.*</system:String>
 

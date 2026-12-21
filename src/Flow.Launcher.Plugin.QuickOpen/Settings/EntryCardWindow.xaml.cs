@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,6 +17,12 @@ namespace Flow.Launcher.Plugin.QuickOpen.Settings;
 
 public partial class EntryCardWindow : Window
 {
+    private const int AutoIconDebounceMilliseconds = 400;
+    private static readonly HttpClient FaviconHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(3)
+    };
+
     private readonly EntryStore _store;
     private readonly IMatchEngine _engine;
     private readonly Func<string, string> _translate;
@@ -27,6 +35,10 @@ public partial class EntryCardWindow : Window
     private readonly ObservableCollection<string> _aliases;
 
     private string _iconPath;
+    private CancellationTokenSource? _autoIconDebounceCts;
+    private bool _autoIconAttempted;
+    private bool _isClosed;
+    private int _iconVersion;
 
     public EntryCardWindow(
         Entry? entry,
@@ -69,9 +81,18 @@ public partial class EntryCardWindow : Window
         UsageText.Text = FormatUsageText(_usageCount);
         UpdateHeader();
         UpdateIconVisual();
+        UpdateRetryButtonState();
 
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _isClosed = true;
+        _iconVersion++;
+        CancelAutoIconDebounce();
+        base.OnClosed(e);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -120,13 +141,18 @@ public partial class EntryCardWindow : Window
 
     private void OnFieldTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
-        if (!IsInitialized || HeaderTitle is null || IconLetter is null || TargetBox is null)
+        if (!IsInitialized || HeaderTitle is null || IconLetter is null || TargetBox is null || RetryIconButton is null)
         {
             return;
         }
 
         UpdateHeader();
         UpdateIconVisual();
+        if (ReferenceEquals(sender, TargetBox))
+        {
+            UpdateRetryButtonState();
+            ScheduleAutoIconFetch();
+        }
     }
 
     private void UpdateHeader()
@@ -178,6 +204,8 @@ public partial class EntryCardWindow : Window
 
         if (dialog.ShowDialog(this) == true)
         {
+            SuppressAutoIconFetch();
+            _iconVersion++;
             _iconPath = dialog.FileName;
             UpdateIconVisual();
         }
@@ -185,9 +213,225 @@ public partial class EntryCardWindow : Window
 
     private void OnIconButtonRightClick(object sender, MouseButtonEventArgs e)
     {
+        SuppressAutoIconFetch();
+        _iconVersion++;
         _iconPath = string.Empty;
         UpdateIconVisual();
+        RetryIconButton.IsEnabled = false;
         e.Handled = true;
+    }
+
+    private async void OnRetryIconClick(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetHttpUri(TargetBox.Text, out _))
+        {
+            UpdateRetryButtonState();
+            return;
+        }
+
+        SuppressAutoIconFetch();
+        await TryFetchFaviconAsync();
+    }
+
+    private void UpdateRetryButtonState()
+    {
+        if (RetryIconButton is null || TargetBox is null)
+        {
+            return;
+        }
+
+        RetryIconButton.IsEnabled = TryGetHttpUri(TargetBox.Text, out _);
+    }
+
+    private void ScheduleAutoIconFetch()
+    {
+        CancelAutoIconDebounce();
+
+        if (_isClosed || !_isNew || _autoIconAttempted || !TryGetHttpUri(TargetBox.Text, out _))
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _autoIconDebounceCts = cts;
+        _ = DebounceAutoIconFetchAsync(cts);
+    }
+
+    private async Task DebounceAutoIconFetchAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(AutoIconDebounceMilliseconds, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_autoIconDebounceCts, cts))
+        {
+            return;
+        }
+
+        _autoIconDebounceCts = null;
+        cts.Dispose();
+
+        if (_isClosed || !_isNew || _autoIconAttempted || !TryGetHttpUri(TargetBox.Text, out _))
+        {
+            return;
+        }
+
+        _autoIconAttempted = true;
+        await TryFetchFaviconAsync();
+    }
+
+    private void SuppressAutoIconFetch()
+    {
+        _autoIconAttempted = true;
+        CancelAutoIconDebounce();
+    }
+
+    private void CancelAutoIconDebounce()
+    {
+        var cts = _autoIconDebounceCts;
+        _autoIconDebounceCts = null;
+        if (cts is null)
+        {
+            return;
+        }
+
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    private async Task TryFetchFaviconAsync()
+    {
+        var version = _iconVersion;
+
+        try
+        {
+            var targetText = TargetBox.Text.Trim();
+            if (!TryGetHttpUri(targetText, out var targetUri))
+            {
+                return;
+            }
+
+            var dataDirectory = Path.GetDirectoryName(_store.DataFilePath);
+            if (string.IsNullOrWhiteSpace(dataDirectory))
+            {
+                return;
+            }
+
+            var faviconUri = new Uri(targetUri.GetLeftPart(UriPartial.Authority) + "/favicon.ico");
+            using var response = await FaviconHttpClient.GetAsync(faviconUri);
+            response.EnsureSuccessStatusCode();
+            var content = await response.Content.ReadAsByteArrayAsync();
+            var iconBytes = ConvertFaviconToIco(content);
+            if (iconBytes is null || !CanApplyFetchedIcon(version, targetText))
+            {
+                return;
+            }
+
+            var iconsDirectory = Path.Combine(dataDirectory, "icons");
+            Directory.CreateDirectory(iconsDirectory);
+            var iconPath = Path.Combine(iconsDirectory, _entryId + ".ico");
+            await File.WriteAllBytesAsync(iconPath, iconBytes);
+
+            if (!CanApplyFetchedIcon(version, targetText))
+            {
+                return;
+            }
+
+            _iconPath = iconPath;
+            UpdateIconVisual();
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private bool CanApplyFetchedIcon(int version, string targetText)
+    {
+        return !_isClosed &&
+               version == _iconVersion &&
+               string.Equals(TargetBox.Text.Trim(), targetText, StringComparison.Ordinal);
+    }
+
+    private static bool TryGetHttpUri(string? text, out Uri uri)
+    {
+        uri = null!;
+        if (string.IsNullOrWhiteSpace(text) || !Uri.TryCreate(text.Trim(), UriKind.Absolute, out var parsed))
+        {
+            return false;
+        }
+
+        if (!string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(parsed.Host))
+        {
+            return false;
+        }
+
+        uri = parsed;
+        return true;
+    }
+
+    private static byte[]? ConvertFaviconToIco(byte[] data)
+    {
+        if (HasPngHeader(data))
+        {
+            if (data.Length < 24)
+            {
+                return null;
+            }
+
+            var width = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16, 4));
+            var height = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20, 4));
+            var icon = new byte[22 + data.Length];
+            icon[2] = 1;
+            icon[4] = 1;
+            icon[6] = width >= 256 ? (byte)0 : (byte)width;
+            icon[7] = height >= 256 ? (byte)0 : (byte)height;
+            icon[10] = 1;
+            icon[12] = 32;
+            BinaryPrimitives.WriteUInt32LittleEndian(icon.AsSpan(14, 4), (uint)data.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(icon.AsSpan(18, 4), 22);
+            Buffer.BlockCopy(data, 0, icon, 22, data.Length);
+            return icon;
+        }
+
+        if (HasIcoHeader(data))
+        {
+            return data;
+        }
+
+        return null;
+    }
+
+    private static bool HasPngHeader(byte[] data)
+    {
+        return data.Length >= 8 &&
+               data[0] == 0x89 &&
+               data[1] == 0x50 &&
+               data[2] == 0x4E &&
+               data[3] == 0x47 &&
+               data[4] == 0x0D &&
+               data[5] == 0x0A &&
+               data[6] == 0x1A &&
+               data[7] == 0x0A;
+    }
+
+    private static bool HasIcoHeader(byte[] data)
+    {
+        return data.Length >= 4 &&
+               data[0] == 0x00 &&
+               data[1] == 0x00 &&
+               data[2] == 0x01 &&
+               data[3] == 0x00;
     }
 
     private void OnAddAliasClick(object sender, RoutedEventArgs e) => AddAlias();

@@ -43,9 +43,6 @@ public sealed class UiSmokeTests : IDisposable
             var panel = new SettingsPanelControl(store, engine, key => key, (_, _) => MessageBoxResult.Yes);
             panel.Measure(new Size(800, 600));
             panel.Arrange(new Rect(0, 0, 800, 600));
-            Assert.NotNull(panel.FindName("FoldToggle"));
-            var parameters = Assert.IsType<ItemsControl>(panel.FindName("ParametersList"));
-            Assert.Equal(3, parameters.Items.Count);
             var scroll = Assert.IsType<ScrollViewer>(panel.FindName("EntriesScroll"));
             Assert.Equal(252, scroll.MaxHeight);
             Assert.Equal(ScrollBarVisibility.Auto, scroll.VerticalScrollBarVisibility);
@@ -165,50 +162,6 @@ public sealed class UiSmokeTests : IDisposable
             store.AddEntry(new Entry { Name = "Entry 2", Target = "target-2", Aliases = [] });
 
             Assert.NotSame(source, list.ItemsSource);
-        });
-    }
-
-    [Fact]
-    public void Settings_panel_generates_and_commits_parameters_from_engine_specs()
-    {
-        RunSta(() =>
-        {
-            var store = new EntryStore(_tempDirectory);
-            var engine = EngineFor(store);
-            var panel = new SettingsPanelControl(store, engine, key => key, (_, _) => MessageBoxResult.Yes);
-            panel.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-            var foldToggle = Assert.IsType<Button>(panel.FindName("FoldToggle"));
-            foldToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            panel.Measure(new Size(800, 600));
-            panel.Arrange(new Rect(0, 0, 800, 600));
-            panel.UpdateLayout();
-
-            var parameters = Assert.IsType<ItemsControl>(panel.FindName("ParametersList"));
-            Assert.Equal(3, parameters.Items.Count);
-            var textBoxes = FindVisualChildren<TextBox>(panel).ToList();
-            Assert.Equal(3, textBoxes.Count);
-            var first = textBoxes[0];
-            Assert.False(first.IsReadOnly);
-            Assert.True(first.IsEnabled);
-            Assert.Equal("7", first.Text);
-
-            first.Text = "3";
-            first.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
-
-            Assert.Equal(3, store.GetSettings()["halfLifeDays"]!.GetValue<double>());
-            var reloaded = new DefaultMatchEngine();
-            reloaded.LoadSettings(new EntryStore(_tempDirectory).GetSettings());
-            Assert.Equal(3, reloaded.SaveSettings()["halfLifeDays"]!.GetValue<double>());
-
-            first.Text = "not-a-number";
-            first.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
-            Assert.Equal(3, store.GetSettings()["halfLifeDays"]!.GetValue<double>());
-            Assert.Equal("3", first.Text);
-
-            first.Text = "0";
-            first.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
-            Assert.Equal(1, store.GetSettings()["halfLifeDays"]!.GetValue<double>());
-            Assert.Equal("1", first.Text);
         });
     }
 

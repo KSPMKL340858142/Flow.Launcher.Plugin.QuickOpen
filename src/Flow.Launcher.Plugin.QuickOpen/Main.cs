@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -16,6 +17,8 @@ namespace Flow.Launcher.Plugin.QuickOpen;
 public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
 {
     private const string PluginIconPath = "Images\\app.png";
+
+    private readonly ConcurrentDictionary<string, string> _iconCache = new(StringComparer.Ordinal);
 
     private PluginInitContext _context = null!;
     private EntryStore _store = null!;
@@ -37,6 +40,11 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         }
 
         _store = new EntryStore(dataDirectory);
+        _store.Changed += (_, _) =>
+        {
+            _iconCache.Clear();
+            _engine.ClearCaches();
+        };
         _engine = new DefaultMatchEngine();
         _engine.LoadSettings(_store.GetSettings());
         _queryService = new QueryService(_store, _engine);
@@ -50,8 +58,8 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
             return Task.FromResult(new List<Result>());
         }
 
-        var matches = _queryService.Search(query.Search);
-        var entries = _store.GetEntriesSnapshot().ToDictionary(entry => entry.Id, StringComparer.Ordinal);
+        var (matches, snapshot) = _queryService.SearchWithEntries(query.Search);
+        var entries = snapshot.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         var results = new List<Result>(matches.Count);
 
         for (var index = 0; index < matches.Count; index++)
@@ -62,11 +70,13 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
                 continue;
             }
 
+            var iconPath = ResolveIcon(entry);
+
             results.Add(new Result
             {
                 Title = entry.Name,
                 SubTitle = entry.Target,
-                IcoPath = ResolveIcon(entry),
+                IcoPath = iconPath,
                 // Flow Launcher re-sorts plugin results by Score, so encode Rank order as descending scores.
                 Score = matches.Count - index,
                 AddSelectedCount = false,
@@ -102,20 +112,28 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
     private MessageBoxResult Confirm(string message, string title) =>
         _context.API.ShowMsgBox(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
 
-    private static string ResolveIcon(Entry entry)
+    private string ResolveIcon(Entry entry)
     {
+        if (_iconCache.TryGetValue(entry.Id, out var cached))
+        {
+            return cached;
+        }
+
         var customIcon = entry.Icon?.Trim();
         if (!string.IsNullOrWhiteSpace(customIcon) && IsUsableIcon(customIcon))
         {
+            _iconCache[entry.Id] = customIcon;
             return customIcon;
         }
 
         var target = entry.Target?.Trim().Trim('"');
         if (!string.IsNullOrWhiteSpace(target) && (File.Exists(target) || Directory.Exists(target)))
         {
+            _iconCache[entry.Id] = target;
             return target;
         }
 
+        _iconCache[entry.Id] = PluginIconPath;
         return PluginIconPath;
     }
 

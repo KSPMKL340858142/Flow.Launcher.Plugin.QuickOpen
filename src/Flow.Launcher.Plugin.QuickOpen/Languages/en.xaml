@@ -4,6 +4,8 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_plugin_name">Quick Open</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_plugin_description">Open apps, folders or websites with your own aliases</system:String>
 
+    <system:String x:Key="flowlauncher_plugin_quickopen_search_hint">Search name or alias</system:String>
+
     <system:String x:Key="flowlauncher_plugin_quickopen_drop_hint">Drop shortcuts, programs or folders here</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_add">+ Add</system:String>
 
@@ -39,6 +41,7 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_save">Save</system:String>
 
     <system:String x:Key="flowlauncher_plugin_quickopen_icon_tooltip">Click to choose an icon, right-click to reset</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_retry_icon">Retry fetching icon</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_choose_icon_title">Choose icon</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_icon_filter">Images / Icons|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*</system:String>
 

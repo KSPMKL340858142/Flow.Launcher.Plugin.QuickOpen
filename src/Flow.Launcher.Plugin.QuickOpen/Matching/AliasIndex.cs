@@ -1,0 +1,150 @@
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Text;
+using Flow.Launcher.Plugin.QuickOpen.Models;
+
+namespace Flow.Launcher.Plugin.QuickOpen.Matching;
+
+internal sealed class AliasIndex
+{
+    private readonly ConcurrentDictionary<string, string[][]> _aliasVariantsCache = new();
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _aliasesCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Normalized, bool[] WordStarts)> _wordStartsCache = new(StringComparer.Ordinal);
+
+    public void Clear()
+    {
+        _aliasesCache.Clear();
+        _aliasVariantsCache.Clear();
+        _wordStartsCache.Clear();
+    }
+
+    internal IReadOnlyList<string> GetSearchAliases(Entry entry)
+    {
+        if (_aliasesCache.TryGetValue(entry.Id, out var cached))
+        {
+            return cached;
+        }
+
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        AddCandidate(entry.Name);
+        if (entry.Aliases is not null)
+        {
+            foreach (var alias in entry.Aliases)
+            {
+                AddCandidate(alias);
+            }
+        }
+
+        var snapshot = (IReadOnlyList<string>)result;
+        _aliasesCache[entry.Id] = snapshot;
+        return snapshot;
+
+        void AddCandidate(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            var key = Normalize(value);
+            if (key.Length == 0 || !seen.Add(key))
+            {
+                return;
+            }
+
+            result.Add(value);
+        }
+    }
+
+    internal string[][] GetAliasVariants(string normalizedAlias, int maxLength)
+    {
+        if (_aliasVariantsCache.TryGetValue(normalizedAlias, out var cached))
+        {
+            return cached;
+        }
+
+        var variants = BlockSegmenter.SegmentBlocks(normalizedAlias, maxLength);
+        variants.Add(normalizedAlias.Select(ch => ch.ToString()).ToArray());
+        var result = variants.ToArray();
+        _aliasVariantsCache[normalizedAlias] = result;
+        return result;
+    }
+
+    internal (string Normalized, bool[] WordStarts) GetWordStartsCached(string alias)
+    {
+        if (_wordStartsCache.TryGetValue(alias, out var cached))
+        {
+            return cached;
+        }
+
+        var result = NormalizeWithWordStarts(alias);
+        _wordStartsCache[alias] = result;
+        return result;
+    }
+
+    internal static string Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var normalized = value.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var builder = new StringBuilder(normalized.Length);
+        foreach (var ch in normalized)
+        {
+            if (!char.IsWhiteSpace(ch))
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    internal static (string Normalized, bool[] WordStarts) NormalizeWithWordStarts(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return (string.Empty, []);
+        }
+
+        var normalized = value.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var builder = new StringBuilder(normalized.Length);
+        var starts = new List<int>();
+        var atWordStart = true;
+        foreach (var ch in normalized)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                atWordStart = true;
+                continue;
+            }
+
+            if (atWordStart)
+            {
+                starts.Add(builder.Length);
+                atWordStart = false;
+            }
+
+            builder.Append(ch);
+            if (!char.IsLetterOrDigit(ch))
+            {
+                atWordStart = true;
+            }
+        }
+
+        var result = builder.ToString();
+        var wordStarts = new bool[result.Length];
+        foreach (var start in starts)
+        {
+            if (start < wordStarts.Length)
+            {
+                wordStarts[start] = true;
+            }
+        }
+
+        return (result, wordStarts);
+    }
+}

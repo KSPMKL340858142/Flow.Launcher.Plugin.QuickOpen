@@ -1,11 +1,7 @@
-using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Globalization;
 using System.Text;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Shapes;
 using Flow.Launcher.Plugin.QuickOpen.Matching;
 using Flow.Launcher.Plugin.QuickOpen.Models;
@@ -24,8 +20,8 @@ public partial class SettingsPanelControl : UserControl
     private readonly IMatchEngine _engine;
     private readonly Func<string, string> _translate;
     private readonly Func<string, string, MessageBoxResult> _confirm;
-    private readonly ObservableCollection<ParameterItem> _parameterItems;
     private string? _entriesSignature;
+    private IReadOnlyList<Entry>? _allEntries;
 
     public SettingsPanelControl(
         EntryStore store,
@@ -39,12 +35,6 @@ public partial class SettingsPanelControl : UserControl
         _confirm = confirm ?? throw new ArgumentNullException(nameof(confirm));
 
         InitializeComponent();
-        _parameterItems = new ObservableCollection<ParameterItem>(
-            _engine.Parameters.Select(spec => new ParameterItem(
-                spec,
-                Translate(spec.LabelKey),
-                spec.UnitKey is null ? string.Empty : Translate(spec.UnitKey))));
-        ParametersList.ItemsSource = _parameterItems;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -82,20 +72,16 @@ public partial class SettingsPanelControl : UserControl
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 RefreshEntries();
-                UpdateSummary();
             }));
             return;
         }
 
         RefreshEntries();
-        UpdateSummary();
     }
 
     private void RefreshAll()
     {
         RefreshEntries();
-        RefreshParameterBoxes();
-        UpdateSummary();
     }
 
     private void RefreshEntries()
@@ -108,7 +94,36 @@ public partial class SettingsPanelControl : UserControl
         }
 
         _entriesSignature = signature;
-        EntriesList.ItemsSource = entries;
+        _allEntries = entries;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        if (_allEntries is null)
+        {
+            return;
+        }
+
+        var query = SearchBox.Text.Trim();
+        if (query.Length == 0)
+        {
+            EntriesList.ItemsSource = _allEntries;
+            SearchWatermark.Visibility = Visibility.Visible;
+            return;
+        }
+
+        EntriesList.ItemsSource = _allEntries
+            .Where(entry =>
+                entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                entry.Aliases.Any(alias => alias.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        SearchWatermark.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplyFilter();
     }
 
     private static string BuildEntriesSignature(IReadOnlyList<Entry> entries)
@@ -125,133 +140,6 @@ public partial class SettingsPanelControl : UserControl
         }
 
         return builder.ToString();
-    }
-
-    private void RefreshParameterBoxes()
-    {
-        var settings = _engine.SaveSettings();
-        foreach (var item in _parameterItems)
-        {
-            var value = TryGetSettingNumber(settings, item.Spec.Key) ?? item.Spec.Default;
-            item.Text = FormatNumber(value);
-        }
-    }
-
-    private void UpdateSummary()
-    {
-        var settings = _engine.SaveSettings();
-        var template = Translate("flowlauncher_plugin_quickopen_fold_summary");
-        var parts = new List<string>(_parameterItems.Count);
-        foreach (var item in _parameterItems)
-        {
-            var value = TryGetSettingNumber(settings, item.Spec.Key) ?? item.Spec.Default;
-            var valueText = FormatValueWithUnit(FormatNumber(value), item.Unit);
-            string part;
-            try
-            {
-                part = string.Format(CultureInfo.CurrentCulture, template, item.Label, valueText);
-            }
-            catch (FormatException)
-            {
-                part = $"{item.Label} {valueText}";
-            }
-
-            parts.Add(part);
-        }
-
-        FoldSummary.Text = string.Join(" · ", parts);
-    }
-
-    private static double? TryGetSettingNumber(JsonObject settings, string key)
-    {
-        if (settings[key] is not JsonValue value)
-        {
-            return null;
-        }
-
-        if (value.TryGetValue<double>(out var doubleValue))
-        {
-            return doubleValue;
-        }
-
-        if (value.TryGetValue<long>(out var longValue))
-        {
-            return longValue;
-        }
-
-        if (value.TryGetValue<int>(out var intValue))
-        {
-            return intValue;
-        }
-
-        return null;
-    }
-
-    private static string FormatValueWithUnit(string number, string unit)
-    {
-        if (unit.Length == 0)
-        {
-            return number;
-        }
-
-        return unit == "%" ? number + "%" : $"{number} {unit}";
-    }
-
-    private void OnFoldToggleClick(object sender, RoutedEventArgs e)
-    {
-        var opening = FoldBody.Visibility != Visibility.Visible;
-        FoldBody.Visibility = opening ? Visibility.Visible : Visibility.Collapsed;
-        FoldChevronRotate.Angle = opening ? 90 : 0;
-
-        if (opening)
-        {
-            RefreshParameterBoxes();
-        }
-
-        UpdateSummary();
-    }
-
-    private void OnParameterBoxLostFocus(object sender, RoutedEventArgs e)
-    {
-        CommitParameters();
-    }
-
-    private void OnParameterBoxKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            e.Handled = true;
-            Keyboard.ClearFocus();
-        }
-        else if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            RefreshParameterBoxes();
-        }
-    }
-
-    private void CommitParameters()
-    {
-        var current = _engine.SaveSettings();
-        var requested = (JsonObject)current.DeepClone();
-        foreach (var item in _parameterItems)
-        {
-            var parsed = TryParseNumber(item.Text);
-            if (parsed is not null)
-            {
-                requested[item.Spec.Key] = parsed.Value;
-            }
-        }
-
-        _engine.LoadSettings(requested);
-        var normalized = _engine.SaveSettings();
-        if (!string.Equals(current.ToJsonString(), normalized.ToJsonString(), StringComparison.Ordinal))
-        {
-            _store.SetSettings(normalized);
-        }
-
-        RefreshParameterBoxes();
-        UpdateSummary();
     }
 
     private void OnAddEntryClick(object sender, RoutedEventArgs e)
@@ -378,62 +266,5 @@ public partial class SettingsPanelControl : UserControl
     {
         var value = _translate(key);
         return string.IsNullOrEmpty(value) ? key : value;
-    }
-
-    private static string FormatNumber(double value) => value.ToString("0.##", CultureInfo.CurrentCulture);
-
-    private static double? TryParseNumber(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        if (double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var value) && !double.IsNaN(value) && !double.IsInfinity(value))
-        {
-            return value;
-        }
-
-        if (double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value))
-        {
-            return value;
-        }
-
-        return null;
-    }
-
-    private sealed class ParameterItem : INotifyPropertyChanged
-    {
-        private string _text = string.Empty;
-
-        public ParameterItem(ParameterSpec spec, string label, string unit)
-        {
-            Spec = spec;
-            Label = label;
-            Unit = unit;
-        }
-
-        public ParameterSpec Spec { get; }
-
-        public string Label { get; }
-
-        public string Unit { get; }
-
-        public string Text
-        {
-            get => _text;
-            set
-            {
-                if (_text == value)
-                {
-                    return;
-                }
-
-                _text = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
-            }
-        }
-
-        public event PropertyChangedEventHandler? PropertyChanged;
     }
 }

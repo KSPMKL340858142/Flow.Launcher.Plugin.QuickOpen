@@ -1,4 +1,5 @@
 using Flow.Launcher.Plugin.QuickOpen.Matching;
+using Flow.Launcher.Plugin.QuickOpen.Models;
 using Flow.Launcher.Plugin.QuickOpen.Storage;
 
 namespace Flow.Launcher.Plugin.QuickOpen.Querying;
@@ -26,7 +27,22 @@ public sealed class QueryService
         }
 
         var entries = _store.GetEntriesSnapshot();
-        return _engine.Rank(query, entries, _store.GetState(), utcNow);
+        var state = _store.GetState();
+        var hits = _engine.Rank(query, entries, state, utcNow);
+        return hits;
+    }
+
+    public (IReadOnlyList<MatchHit> Matches, IReadOnlyList<Entry> Entries) SearchWithEntries(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return ([], []);
+        }
+
+        var snapshot = _store.GetEntriesSnapshot();
+        var state = _store.GetState();
+        var matches = _engine.Rank(query, snapshot, state, DateTime.UtcNow);
+        return (matches, snapshot);
     }
 
     public bool Open(string? entryId) => Open(entryId, DateTime.UtcNow);

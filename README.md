@@ -47,14 +47,14 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
   - 列表行右侧：编辑 / 删除（一次点击进入名片）
   - 拖入快捷方式、程序或文件夹，或点「＋ 添加」手动新建（不会把全称自动填入简称）
   - 名片：名称、目标、简称（标签增减，无简称时按名称匹配）、使用次数；未指定图标时自动使用目标图标（快捷方式 / 程序 / 文件夹等），点击左上角图标可自定义图标，右键恢复默认
-  - 「匹配与排序」：衰减半衰期（默认 7 天）、排序提升上限（默认 20%）、容错阈值（默认 50%，调低可接受差异更大的拼写）
+  - 匹配参数在 quickopen.json 的 match.settings 中调整（共 20 项，键名见参数说明）
 
 ## 常见问题
 
 - 输入 `e xxx` 没有结果：
   1. 确认条目填写了简称或名称（名称始终参与匹配，简称只是额外别名）
   2. 检查 Flow Launcher 中是否有其他插件（包括已禁用的内置「程序」插件）也把触发关键词设为 `e`。Flow Launcher 会把已禁用插件的关键词也注册进去，且多个插件共用同一关键词时谁生效是不确定的；请把其他插件的触发关键词改掉（内置「程序」插件默认关键词为 `*`）
-- 简称里的拼写差异较大时，可在「匹配与排序 → 容错阈值」中调低阈值
+- 简称里的拼写差异较大时，可在 quickopen.json 的 match.settings 中调低 fuzzyThresholdPercent（设为 100 关闭容错）
 
 ## 代码结构
 
@@ -67,7 +67,7 @@ src/Flow.Launcher.Plugin.QuickOpen/
   Matching/DefaultMatchEngine.cs 默认匹配、排序、衰减、参数与状态（可整体替换的算法文件）
   Querying/QueryService.cs 查询与执行（只依赖 IMatchEngine）
   Querying/ShellLauncher.cs Shell 打开目标
-  Settings/              设置面板（参数区按引擎动态生成）与名片弹窗
+  Settings/              设置面板与名片弹窗
   Languages/             zh-cn.xaml / en.xaml
   Images/app.png         插件图标
 tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的单元测试
@@ -77,19 +77,30 @@ tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的�
 
 ### 替换匹配排序算法
 
-`Matching/DefaultMatchEngine.cs` 集中了默认算法、参数集合与状态模型；其余代码只依赖 `IMatchEngine` 契约：
+其余代码只依赖 `IMatchEngine` 契约，`Matching/` 目录内部可自由替换：
 
-- `ParameterSpec`：`Key`、`LabelKey`、`Default`、`Min`、`Max`、`UnitKey`；设置面板按该列表动态生成参数项与摘要
-- `SaveSettings()` / `LoadSettings(json)`：引擎私有参数的读取与归一化（缺失/非法回退默认）
-- `Rank(query, entries, state, utcNow)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias)`；不修改条目与状态，不依赖当前时间
-- `RecordUse(state, entryId, utcNow)`：按惰性衰减返回新状态，不修改 `Entry`
-- `GetUsageDisplay(state, entryId)`：供名片显示使用次数
+- `MatchParameters.cs`：20 个可调参数、默认值、范围校验与归一化
+- `AlignmentScorer.cs` / `FuzzyMatcher.cs` / `BlockSegmenter.cs` / `AliasIndex.cs` / `PinyinSyllables.cs` / `UsageTracker.cs`：算法各职责，均为 `internal`（除 `AliasIndex` 为实例类外均为静态）
+- `ParameterSpec`：`Key`、`Default`、`Min`、`Max`（UI 调参入口已移除，仅供 JSON 读取校验）
+- `SaveSettings()` / `LoadSettings(json)`：全部参数在 `quickopen.json` 的 `match.settings` 中读写，缺失/非法回退默认
+- `Rank(...)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias)`；不修改条目与状态，不依赖当前时间
+- `RecordUse(...)`：按惰性衰减返回新状态，不修改 `Entry`
+- `GetUsageDisplay(...)`：供名片显示使用次数
 
-替换 `DefaultMatchEngine.cs`（或提供另一个 `IMatchEngine` 实现并在 `Main.cs` 装配）即可换掉整套匹配、排序、参数与状态，`Storage`、`QueryService`、`Settings` 无需改动；`Storage` 只存取不透明的 settings/state JSON。
+提供另一个 `IMatchEngine` 实现并在 `Main.cs` 装配即可换掉整套匹配、排序、参数与状态，`Storage`、`QueryService`、`Settings` 无需改动；`Storage` 只存取不透明的 settings/state JSON。
 
 ## 匹配与排序规则
 
 1. 归一化：Unicode NFKC（全角转半角）、转小写、去除空白
-2. 打分档位（高到低）：完全匹配 → 前缀匹配 → 子串包含 → Damerau-Levenshtein 容错（相似度阈值默认为 50%，可在设置面板「容错阈值」调整；设为 100% 关闭容错）
-3. 排序：先按匹配档位（高匹配档位不会被低档位借助计数反超）；同档按匹配分（匹配分不同时，使用次数加成不能反超）；匹配分严格相等时再按 `min(衰减后的有效计数, 匹配分 × 上限%)`；仍相同按名称首字母、名称、Id 稳定排序
-4. 衰减计数：`有效计数 = 计数 × 0.5^(经过天数 / 半衰期)`；只在查询排序与执行后更新时惰性计算；执行后 `新计数 = 当前有效计数 + 1`，并刷新上次使用时间
+2. 双切分：别名和查询各生成两套切分——音节切（按 413 音节表做最少段数 DP，同段数切法全收）和全单字符切（整串逐字符切开）。两套交叉组合，取最高分。
+3. 单块匹配分：完整音节命中 = 25 × 块长度；首字母命中 = 50；块内字母 = 25；相邻交换 = 25。散落命中（非完整音节）乘位置衰减 `((块数 − 块序号)/块数)^0.5`。
+4. 聚合：各命中块的基础分做 softmax（T=1）加权平均，看命中质量而非命中数量。
+5. 奖励：相邻对 +5、非相邻顺序对 +1、连续完整度 `20×(相邻对数+1)/块数`、前缀奖励 `30×sqrt(查询长度/别名长度)`（查询是别名开头且长度≥2 时）；若查询与别名前缀只差一次相邻交换，前缀奖励乘以 `prefixSwapFactor`（默认 0.5）。
+6. 兜底：无任何有效命中时，退回字符级相似度（Damerau-Levenshtein 滑窗），相似度超过阈值给 20~45 分。阈值默认 50%，设为 100% 关闭。
+7. 决策：按分数降序，仅当 `(top1 − top2)/top1 ≥ 0.09` 才返回结果，否则返回空——表示"没有明显指向，不猜"。只有一条结果时直接返回。
+以上数值均可在 quickopen.json 的 match.settings 中调整，键名见参数表。
+8. 排序：结果按分数降序；同分时依次按使用次数加成、名称首字母、名称、Id。
+9. 衰减计数：`有效计数 = 计数 × 0.5^(经过天数 / 半衰期)`；只在查询排序与执行后更新时惰性计算；执行后 `新计数 = 当前有效计数 + 1`，并刷新上次使用时间
+
+## 许可证
+本项目使用 MIT 许可证，详见 LICENSE。

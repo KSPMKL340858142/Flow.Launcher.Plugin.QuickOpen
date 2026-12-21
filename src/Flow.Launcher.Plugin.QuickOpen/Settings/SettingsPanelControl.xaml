@@ -25,6 +25,21 @@
 
     <Grid Margin="{DynamicResource SettingPanelMargin}">
         <StackPanel>
+            <Grid Margin="0">
+                <TextBox
+                    x:Name="SearchBox"
+                    Style="{StaticResource FieldTextBoxStyle}"
+                    TextChanged="OnSearchTextChanged" />
+                <TextBlock
+                    x:Name="SearchWatermark"
+                    Margin="7,0,7,0"
+                    VerticalAlignment="Center"
+                    FontSize="12.5"
+                    Foreground="{DynamicResource Color08B}"
+                    IsHitTestVisible="False"
+                    Text="{DynamicResource flowlauncher_plugin_quickopen_search_hint}" />
+            </Grid>
+
             <ScrollViewer
                 x:Name="EntriesScroll"
                 MaxHeight="252"
@@ -125,112 +140,6 @@
                         TextTrimming="CharacterEllipsis" />
                 </DockPanel>
             </Grid>
-
-            <Border
-                Margin="0,6,0,0"
-                Padding="0,6,0,0"
-                BorderBrush="{DynamicResource Color03B}"
-                BorderThickness="0,1,0,0">
-                <StackPanel>
-                    <Button
-                        x:Name="FoldToggle"
-                        Click="OnFoldToggleClick"
-                        Style="{StaticResource FoldToggleStyle}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Path
-                                Grid.Column="0"
-                                Width="12"
-                                Height="12"
-                                Data="M9 6L15 12L9 18"
-                                RenderTransformOrigin="0.5,0.5"
-                                Stretch="Uniform"
-                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                StrokeLineJoin="Round"
-                                StrokeThickness="2.4">
-                                <Path.RenderTransform>
-                                    <RotateTransform x:Name="FoldChevronRotate" Angle="0" />
-                                </Path.RenderTransform>
-                            </Path>
-                            <TextBlock
-                                Grid.Column="1"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center"
-                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                Text="{DynamicResource flowlauncher_plugin_quickopen_matching_sorting}" />
-                            <TextBlock
-                                x:Name="FoldSummary"
-                                Grid.Column="2"
-                                Margin="12,0,0,0"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                FontSize="12"
-                                Foreground="{DynamicResource Color08B}" />
-                        </Grid>
-                    </Button>
-
-                    <Grid
-                        x:Name="FoldBody"
-                        Margin="2,4,2,6"
-                        Visibility="Collapsed">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            x:Name="ParametersList"
-                            Grid.Column="0"
-                            VerticalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel
-                                        Margin="0,0,16,0"
-                                        VerticalAlignment="Center"
-                                        Orientation="Horizontal">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            FontSize="12.5"
-                                            Foreground="{DynamicResource Color04B}"
-                                            Text="{Binding Label}" />
-                                        <TextBox
-                                            Width="52"
-                                            Margin="6,0,0,0"
-                                            HorizontalContentAlignment="Center"
-                                            KeyDown="OnParameterBoxKeyDown"
-                                            LostFocus="OnParameterBoxLostFocus"
-                                            Style="{StaticResource FieldTextBoxStyle}"
-                                            Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock
-                                            Margin="6,0,0,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{DynamicResource Color08B}"
-                                            Text="{Binding Unit}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock
-                            Grid.Column="1"
-                            Margin="16,0,0,0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            FontSize="12"
-                            Foreground="{DynamicResource Color08B}"
-                            Text="{DynamicResource flowlauncher_plugin_quickopen_modes}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
         </StackPanel>
     </Grid>
 </UserControl>

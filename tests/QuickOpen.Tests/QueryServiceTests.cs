@@ -59,8 +59,9 @@ public sealed class QueryServiceTests : IDisposable
     public void Search_uses_store_entries_and_parameters()
     {
         var store = new EntryStore(_tempDirectory);
-        var popular = store.AddEntry(new Entry { Name = "Zeta", Target = "z", Aliases = ["js"] });
-        var rare = store.AddEntry(new Entry { Name = "Alpha", Target = "a", Aliases = ["js"] });
+        var top = store.AddEntry(new Entry { Name = "Top", Target = "t", Aliases = ["js"] });
+        var popular = store.AddEntry(new Entry { Name = "Zeta", Target = "z", Aliases = ["jiasu"] });
+        var rare = store.AddEntry(new Entry { Name = "Alpha", Target = "a", Aliases = ["jiasu"] });
         var engine = EngineFor(store);
         var service = new QueryService(store, engine, _ => true);
         var now = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
@@ -68,26 +69,31 @@ public sealed class QueryServiceTests : IDisposable
         store.SetState(StateWith((popular.Id, 50, null), (rare.Id, 1, null)));
         engine.LoadSettings(new JsonObject { ["boostCapPercent"] = 0 });
         var noBoost = service.Search("js", now);
-        Assert.Equal(rare.Id, noBoost[0].EntryId);
+        Assert.Equal(top.Id, noBoost[0].EntryId);
+        Assert.Equal(rare.Id, noBoost[1].EntryId);
 
         engine.LoadSettings(new JsonObject { ["boostCapPercent"] = 20 });
         store.SetSettings(engine.SaveSettings());
         var boosted = service.Search("js", now);
-        Assert.Equal(popular.Id, boosted[0].EntryId);
+        Assert.Equal(top.Id, boosted[0].EntryId);
+        Assert.Equal(popular.Id, boosted[1].EntryId);
     }
 
     [Fact]
-    public void Search_respects_fuzzy_threshold_from_store()
+    public void Search_aligned_hit_is_unaffected_by_store_fuzzy_threshold()
     {
         var store = new EntryStore(_tempDirectory);
-        store.AddEntry(new Entry { Name = "WPS Office", Target = "wps.exe", Aliases = ["wpsoffice"] });
+        store.AddEntry(new Entry { Name = "加速", Target = "x", Aliases = ["ajia"] });
         var engine = EngineFor(store);
         var service = new QueryService(store, engine, _ => true);
 
-        Assert.Empty(service.Search("wxy"));
-        engine.LoadSettings(new JsonObject { ["fuzzyThresholdPercent"] = 30 });
+        var defaultMatched = Assert.Single(service.Search("ai"));
+        Assert.Equal("ajia", defaultMatched.MatchedAlias);
+        Assert.Equal(49.301, defaultMatched.Score, 3);
+        engine.LoadSettings(new JsonObject { ["fuzzyThresholdPercent"] = 40 });
         store.SetSettings(engine.SaveSettings());
-        Assert.Single(service.Search("wxy"));
+        var relaxed = Assert.Single(service.Search("ai"));
+        Assert.Equal(defaultMatched.Score, relaxed.Score, 3);
     }
 
     [Fact]
@@ -184,6 +190,10 @@ public sealed class QueryServiceTests : IDisposable
         public JsonObject SaveSettings() => new();
 
         public void LoadSettings(JsonObject? json)
+        {
+        }
+
+        public void ClearCaches()
         {
         }
 

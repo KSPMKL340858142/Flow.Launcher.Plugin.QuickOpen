@@ -129,27 +129,41 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Button
-                        x:Name="IconButton"
-                        Click="OnIconButtonClick"
-                        MouseRightButtonUp="OnIconButtonRightClick"
-                        Style="{StaticResource CardIconButtonStyle}"
-                        ToolTip="{DynamicResource flowlauncher_plugin_quickopen_icon_tooltip}">
-                        <Grid Width="36" Height="36">
-                            <TextBlock
-                                x:Name="IconLetter"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                FontSize="15"
-                                FontWeight="SemiBold"
-                                Foreground="White" />
-                            <Image
-                                x:Name="IconImage"
-                                RenderOptions.BitmapScalingMode="HighQuality"
-                                Stretch="UniformToFill"
-                                Visibility="Collapsed" />
-                        </Grid>
-                    </Button>
+                    <StackPanel
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <Button
+                            x:Name="IconButton"
+                            Click="OnIconButtonClick"
+                            MouseRightButtonUp="OnIconButtonRightClick"
+                            Style="{StaticResource CardIconButtonStyle}"
+                            ToolTip="{DynamicResource flowlauncher_plugin_quickopen_icon_tooltip}">
+                            <Grid Width="36" Height="36">
+                                <TextBlock
+                                    x:Name="IconLetter"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Foreground="White" />
+                                <Image
+                                    x:Name="IconImage"
+                                    RenderOptions.BitmapScalingMode="HighQuality"
+                                    Stretch="UniformToFill"
+                                    Visibility="Collapsed" />
+                            </Grid>
+                        </Button>
+                        <Button
+                            x:Name="RetryIconButton"
+                            Height="26"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center"
+                            Click="OnRetryIconClick"
+                            Content="{DynamicResource flowlauncher_plugin_quickopen_retry_icon}"
+                            IsEnabled="False"
+                            Style="{StaticResource SmallButtonStyle}" />
+                    </StackPanel>
                     <TextBlock
                         x:Name="HeaderTitle"
                         Grid.Column="1"
