@@ -4,7 +4,7 @@
   "Name": "Quick Open",
   "Description": "Quick launch apps, folders and websites by custom aliases and pinyin initials",
   "Author": "zy",
-  "Website": "https://github.com/PUT-YOUR-USERNAME/Flow.Launcher.Plugin.QuickOpen",
+  "Website": "https://github.com/KSPMKL340858142/Flow.Launcher.Plugin.QuickOpen",
   "Version": "1.0.0",
   "Language": "csharp",
   "ExecuteFileName": "Flow.Launcher.Plugin.QuickOpen.dll",
