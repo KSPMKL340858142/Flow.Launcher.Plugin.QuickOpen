@@ -4,12 +4,20 @@ namespace Flow.Launcher.Plugin.QuickOpen.Matching;
 
 internal static class BlockSegmenter
 {
+    internal const int MaxInputLength = 32;
+    internal const int MaxVariants = 16;
+
     internal static List<string[]> SegmentBlocks(string input, int maxLength)
     {
         var length = input.Length;
         if (length == 0)
         {
             return [];
+        }
+
+        if (length > MaxInputLength)
+        {
+            return [input.Select(ch => ch.ToString()).ToArray()];
         }
 
         // Single-character fallback guarantees a cover; prefer the fewest tokens and keep all ties.
@@ -37,31 +45,26 @@ internal static class BlockSegmenter
 
         var results = new List<string[]>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var tokens = new List<string>();
-        Collect(0);
-        return results;
-
-        void Collect(int position)
+        var stack = new Stack<(int Position, string[] Tokens)>();
+        stack.Push((0, []));
+        while (stack.Count > 0 && results.Count < MaxVariants)
         {
+            var (position, tokens) = stack.Pop();
             if (position == length)
             {
-                var blocks = tokens.ToArray();
-                if (seen.Add(string.Join("\u001f", blocks)))
+                var key = string.Join("\u001f", tokens);
+                if (seen.Add(key))
                 {
-                    results.Add(blocks);
+                    results.Add(tokens);
                 }
-                return;
+
+                continue;
             }
 
-            if (1 + minTokens[position + 1] == minTokens[position])
-            {
-                tokens.Add(input[position].ToString());
-                Collect(position + 1);
-                tokens.RemoveAt(tokens.Count - 1);
-            }
-
+            // Push in reverse so pop order matches recursive preorder: single char first,
+            // then multi-character tokens from longest to shortest.
             var maxTokenLength = Math.Min(maxLength, length - position);
-            for (var tokenLength = maxTokenLength; tokenLength >= 2; tokenLength--)
+            for (var tokenLength = 2; tokenLength <= maxTokenLength; tokenLength++)
             {
                 if (minTokens[position + tokenLength] == int.MaxValue ||
                     1 + minTokens[position + tokenLength] != minTokens[position])
@@ -75,10 +78,21 @@ internal static class BlockSegmenter
                     continue;
                 }
 
-                tokens.Add(token);
-                Collect(position + tokenLength);
-                tokens.RemoveAt(tokens.Count - 1);
+                var childTokens = new string[tokens.Length + 1];
+                Array.Copy(tokens, childTokens, tokens.Length);
+                childTokens[^1] = token;
+                stack.Push((position + tokenLength, childTokens));
+            }
+
+            if (1 + minTokens[position + 1] == minTokens[position])
+            {
+                var childTokens = new string[tokens.Length + 1];
+                Array.Copy(tokens, childTokens, tokens.Length);
+                childTokens[^1] = input[position].ToString();
+                stack.Push((position + 1, childTokens));
             }
         }
+
+        return results;
     }
 }
