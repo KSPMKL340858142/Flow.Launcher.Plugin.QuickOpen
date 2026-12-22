@@ -115,7 +115,7 @@ public sealed class DefaultMatchEngine : IMatchEngine
 
         foreach (var entry in entries)
         {
-            if (entry is null)
+            if (entry is null || string.IsNullOrEmpty(entry.Id))
             {
                 continue;
             }
@@ -325,8 +325,13 @@ public sealed class DefaultMatchEngine : IMatchEngine
         return StringInfo.GetNextTextElement(trimmed);
     }
 
-    private static string FoldOrdinalIgnoreCase(string value)
+    private static string FoldOrdinalIgnoreCase(string? value)
     {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
         var builder = new StringBuilder(value.Length);
         foreach (var ch in value)
         {

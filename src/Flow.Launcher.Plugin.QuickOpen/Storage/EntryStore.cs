@@ -25,6 +25,8 @@ public sealed class EntryStore
 
     private StoreData _data = new();
 
+    private bool _loadFailed;
+
     public EntryStore(string dataDirectory)
     {
         if (string.IsNullOrWhiteSpace(dataDirectory))
@@ -39,6 +41,8 @@ public sealed class EntryStore
     public string DataFilePath { get; }
 
     public event EventHandler? Changed;
+
+    public event EventHandler? ContentChanged;
 
     public IReadOnlyList<Entry> GetEntriesSnapshot()
     {
@@ -81,20 +85,29 @@ public sealed class EntryStore
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        var stored = entry.Clone();
-        if (string.IsNullOrWhiteSpace(stored.Id))
-        {
-            stored.Id = Guid.NewGuid().ToString("N");
-        }
-
-        stored.Aliases ??= [];
+        var stored = SanitizeEntry(entry.Clone());
         lock (_lock)
         {
-            _data.Entries!.Add(stored);
-            Save();
+            var entries = _data.Entries!;
+            if (entries.Any(existing => existing.Id == stored.Id))
+            {
+                stored.Id = CreateUniqueId(entries);
+            }
+
+            entries.Add(stored);
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                entries.RemoveAt(entries.Count - 1);
+                throw;
+            }
         }
 
         RaiseChanged();
+        RaiseContentChanged();
         return stored.Clone();
     }
 
@@ -104,20 +117,34 @@ public sealed class EntryStore
 
         lock (_lock)
         {
-            var existing = _data.Entries!.FirstOrDefault(entry => entry.Id == updated.Id);
+            var entries = _data.Entries!;
+            var existing = entries.FirstOrDefault(entry => entry.Id == updated.Id);
             if (existing is null)
             {
                 return false;
             }
 
-            existing.Name = updated.Name;
-            existing.Target = updated.Target;
-            existing.Aliases = updated.Aliases is null ? [] : [.. updated.Aliases];
-            existing.Icon = updated.Icon;
-            Save();
+            var previous = existing.Clone();
+            existing.Name = updated.Name ?? string.Empty;
+            existing.Target = updated.Target ?? string.Empty;
+            existing.Aliases = SanitizeAliases(updated.Aliases);
+            existing.Icon = updated.Icon ?? string.Empty;
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                existing.Name = previous.Name;
+                existing.Target = previous.Target;
+                existing.Aliases = previous.Aliases;
+                existing.Icon = previous.Icon;
+                throw;
+            }
         }
 
         RaiseChanged();
+        RaiseContentChanged();
         return true;
     }
 
@@ -128,22 +155,30 @@ public sealed class EntryStore
             return false;
         }
 
-        bool removed;
         lock (_lock)
         {
-            removed = _data.Entries!.RemoveAll(entry => entry.Id == id) > 0;
-            if (removed)
+            var entries = _data.Entries!;
+            if (!entries.Any(entry => entry.Id == id))
+            {
+                return false;
+            }
+
+            var backup = entries.ToList();
+            entries.RemoveAll(entry => entry.Id == id);
+            try
             {
                 Save();
             }
+            catch
+            {
+                _data.Entries = backup;
+                throw;
+            }
         }
 
-        if (removed)
-        {
-            RaiseChanged();
-        }
-
-        return removed;
+        RaiseChanged();
+        RaiseContentChanged();
+        return true;
     }
 
     public void SetSettings(JsonObject settings)
@@ -153,11 +188,21 @@ public sealed class EntryStore
         lock (_lock)
         {
             var match = EnsureMatch();
+            var previousSettings = match.Settings;
             match.Settings = CloneJson(settings);
-            Save();
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                match.Settings = previousSettings;
+                throw;
+            }
         }
 
         RaiseChanged();
+        RaiseContentChanged();
     }
 
     public void SetState(JsonObject state)
@@ -167,8 +212,46 @@ public sealed class EntryStore
         lock (_lock)
         {
             var match = EnsureMatch();
+            var previousState = match.State;
             match.State = CloneJson(state);
-            Save();
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                match.State = previousState;
+                throw;
+            }
+        }
+
+        RaiseChanged();
+    }
+
+    public void UpdateState(Func<JsonObject, JsonObject> update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+
+        lock (_lock)
+        {
+            var match = EnsureMatch();
+            var previousState = match.State;
+            var nextState = update(CloneJson(match.State));
+            if (nextState is null)
+            {
+                throw new InvalidOperationException("State update returned null.");
+            }
+
+            match.State = CloneJson(nextState);
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                match.State = previousState;
+                throw;
+            }
         }
 
         RaiseChanged();
@@ -224,6 +307,7 @@ public sealed class EntryStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _loadFailed = true;
             _data = new StoreData();
         }
     }
@@ -233,8 +317,9 @@ public sealed class EntryStore
         var loaded = JsonSerializer.Deserialize<StoreData>(json, _jsonOptions) ?? new StoreData();
         loaded.Entries = (loaded.Entries ?? [])
             .Where(entry => entry is not null)
-            .Select(SanitizeLoadedEntry)
+            .Select(SanitizeEntry)
             .ToList();
+        EnsureUniqueIds(loaded.Entries);
         loaded.Match ??= new MatchData();
         loaded.Match.Settings ??= new JsonObject();
         loaded.Match.State ??= new JsonObject();
@@ -254,7 +339,7 @@ public sealed class EntryStore
                 continue;
             }
 
-            var entry = SanitizeLoadedEntry(new Entry
+            var entry = SanitizeEntry(new Entry
             {
                 Id = raw.Id ?? string.Empty,
                 Name = raw.Name ?? string.Empty,
@@ -271,7 +356,7 @@ public sealed class EntryStore
             }
 
             var lastUsed = raw.LastUsedUtc is { } last ? NormalizeUtc(last) : (DateTime?)null;
-            if (usageCount > 0 || lastUsed is not null)
+            if ((usageCount > 0 || lastUsed is not null) && !stateEntries.ContainsKey(entry.Id))
             {
                 var usage = new JsonObject
                 {
@@ -285,6 +370,8 @@ public sealed class EntryStore
                 stateEntries[entry.Id] = usage;
             }
         }
+
+        EnsureUniqueIds(entries);
 
         _data = new StoreData
         {
@@ -330,22 +417,57 @@ public sealed class EntryStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _loadFailed = true;
         }
     }
 
-    private static Entry SanitizeLoadedEntry(Entry entry)
+    private static Entry SanitizeEntry(Entry entry)
     {
         entry.Name ??= string.Empty;
         entry.Target ??= string.Empty;
         entry.Icon ??= string.Empty;
-        entry.Aliases ??= [];
-        entry.Aliases = entry.Aliases.Where(alias => alias is not null).ToList();
+        entry.Aliases = SanitizeAliases(entry.Aliases);
         if (string.IsNullOrWhiteSpace(entry.Id))
         {
             entry.Id = Guid.NewGuid().ToString("N");
         }
 
         return entry;
+    }
+
+    private static List<string> SanitizeAliases(List<string>? aliases) =>
+        aliases is null ? [] : aliases.Where(alias => alias is not null).ToList();
+
+    private static void EnsureUniqueIds(List<Entry> entries)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (!string.IsNullOrEmpty(entry.Id) && seen.Add(entry.Id))
+            {
+                continue;
+            }
+
+            string id;
+            do
+            {
+                id = Guid.NewGuid().ToString("N");
+            }
+            while (!seen.Add(id));
+            entry.Id = id;
+        }
+    }
+
+    private static string CreateUniqueId(IEnumerable<Entry> entries)
+    {
+        var seen = new HashSet<string>(entries.Select(entry => entry.Id), StringComparer.Ordinal);
+        string id;
+        do
+        {
+            id = Guid.NewGuid().ToString("N");
+        }
+        while (!seen.Add(id));
+        return id;
     }
 
     private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
@@ -360,6 +482,11 @@ public sealed class EntryStore
 
     private void Save()
     {
+        if (_loadFailed)
+        {
+            throw new InvalidOperationException("The store file could not be read; refusing to overwrite it.");
+        }
+
         var directory = Path.GetDirectoryName(DataFilePath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -373,7 +500,7 @@ public sealed class EntryStore
         _data.Match = match;
 
         var json = JsonSerializer.Serialize(_data, _jsonOptions);
-        var tempPath = DataFilePath + ".tmp";
+        var tempPath = DataFilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             File.WriteAllText(tempPath, json, Utf8NoBom);
@@ -398,6 +525,8 @@ public sealed class EntryStore
     }
 
     private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    private void RaiseContentChanged() => ContentChanged?.Invoke(this, EventArgs.Empty);
 
     private sealed class StoreData
     {

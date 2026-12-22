@@ -60,8 +60,14 @@ public sealed class QueryService
             return false;
         }
 
-        var state = _engine.RecordUse(_store.GetState(), snapshot.Id, utcNow);
-        _store.SetState(state);
+        try
+        {
+            _store.UpdateState(state => _engine.RecordUse(state, snapshot.Id, utcNow));
+        }
+        catch (Exception)
+        {
+        }
+
         return true;
     }
 }

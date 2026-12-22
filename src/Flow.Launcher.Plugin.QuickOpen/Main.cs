@@ -40,7 +40,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         }
 
         _store = new EntryStore(dataDirectory);
-        _store.Changed += (_, _) =>
+        _store.ContentChanged += (_, _) =>
         {
             _iconCache.Clear();
             _engine.ClearCaches();
@@ -59,7 +59,15 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         }
 
         var (matches, snapshot) = _queryService.SearchWithEntries(query.Search);
-        var entries = snapshot.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
+        var entries = new Dictionary<string, Entry>(snapshot.Count, StringComparer.Ordinal);
+        foreach (var entry in snapshot)
+        {
+            if (!string.IsNullOrEmpty(entry.Id))
+            {
+                entries.TryAdd(entry.Id, entry);
+            }
+        }
+
         var results = new List<Result>(matches.Count);
 
         for (var index = 0; index < matches.Count; index++)
@@ -116,7 +124,12 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
     {
         if (_iconCache.TryGetValue(entry.Id, out var cached))
         {
-            return cached;
+            if (!IsMissingCachedFileIcon(cached))
+            {
+                return cached;
+            }
+
+            _iconCache.TryRemove(entry.Id, out _);
         }
 
         var customIcon = entry.Icon?.Trim();
@@ -143,5 +156,27 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
                icon.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
                icon.StartsWith("data:image", StringComparison.OrdinalIgnoreCase) ||
                File.Exists(icon);
+    }
+
+    private static bool IsMissingCachedFileIcon(string? icon)
+    {
+        if (string.IsNullOrWhiteSpace(icon))
+        {
+            return true;
+        }
+
+        if (icon.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            icon.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            icon.StartsWith("data:image", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!Path.IsPathRooted(icon))
+        {
+            return false;
+        }
+
+        return !File.Exists(icon) && !Directory.Exists(icon);
     }
 }

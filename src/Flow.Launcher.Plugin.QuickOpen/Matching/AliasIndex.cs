@@ -132,7 +132,13 @@ internal sealed class AliasIndex
             return string.Empty;
         }
 
-        var normalized = value.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var sanitized = StripInvalidSurrogates(value);
+        if (sanitized.Length == 0 || string.IsNullOrWhiteSpace(sanitized))
+        {
+            return string.Empty;
+        }
+
+        var normalized = sanitized.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
         var builder = new StringBuilder(normalized.Length);
         foreach (var ch in normalized)
         {
@@ -152,7 +158,13 @@ internal sealed class AliasIndex
             return (string.Empty, []);
         }
 
-        var normalized = value.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var sanitized = StripInvalidSurrogates(value);
+        if (sanitized.Length == 0 || string.IsNullOrWhiteSpace(sanitized))
+        {
+            return (string.Empty, []);
+        }
+
+        var normalized = sanitized.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
         var builder = new StringBuilder(normalized.Length);
         var starts = new List<int>();
         var atWordStart = true;
@@ -188,5 +200,36 @@ internal sealed class AliasIndex
         }
 
         return (result, wordStarts);
+    }
+
+    private static string StripInvalidSurrogates(string value)
+    {
+        StringBuilder? builder = null;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (char.IsHighSurrogate(ch))
+            {
+                if (i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                {
+                    builder?.Append(ch).Append(value[i + 1]);
+                    i++;
+                    continue;
+                }
+
+                builder ??= new StringBuilder(value.Length).Append(value, 0, i);
+                continue;
+            }
+
+            if (char.IsLowSurrogate(ch))
+            {
+                builder ??= new StringBuilder(value.Length).Append(value, 0, i);
+                continue;
+            }
+
+            builder?.Append(ch);
+        }
+
+        return builder?.ToString() ?? value;
     }
 }

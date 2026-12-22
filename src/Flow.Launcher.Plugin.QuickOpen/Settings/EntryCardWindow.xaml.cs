@@ -512,13 +512,21 @@ public partial class EntryCardWindow : Window
             Icon = _iconPath
         };
 
-        if (_isNew)
+        try
         {
-            _store.AddEntry(entry);
+            if (_isNew)
+            {
+                _store.AddEntry(entry);
+            }
+            else
+            {
+                _store.UpdateEntry(entry);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            _store.UpdateEntry(entry);
+            ShowSaveFailed(ex);
+            return;
         }
 
         Close();
@@ -548,9 +556,35 @@ public partial class EntryCardWindow : Window
         var title = Translate("flowlauncher_plugin_quickopen_delete_confirm_title");
         if (_confirm(message, title) == MessageBoxResult.Yes)
         {
-            _store.DeleteEntry(_entryId);
+            try
+            {
+                _store.DeleteEntry(_entryId);
+            }
+            catch (Exception ex)
+            {
+                ShowSaveFailed(ex);
+                return;
+            }
+
             Close();
         }
+    }
+
+    private void ShowSaveFailed(Exception ex)
+    {
+        var title = Translate("flowlauncher_plugin_quickopen_save_failed_title");
+        var template = Translate("flowlauncher_plugin_quickopen_save_failed_subtitle");
+        string message;
+        try
+        {
+            message = string.Format(CultureInfo.CurrentCulture, template, ex.Message);
+        }
+        catch (FormatException)
+        {
+            message = template;
+        }
+
+        MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     private string FormatUsageText(double count)

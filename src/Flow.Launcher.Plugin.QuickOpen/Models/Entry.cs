@@ -17,7 +17,7 @@ public sealed class Entry
         Id = Id,
         Name = Name,
         Target = Target,
-        Aliases = [.. Aliases],
+        Aliases = Aliases is null ? [] : [.. Aliases],
         Icon = Icon
     };
 }

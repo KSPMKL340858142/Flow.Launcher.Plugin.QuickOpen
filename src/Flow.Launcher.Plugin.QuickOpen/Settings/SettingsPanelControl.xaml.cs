@@ -116,7 +116,7 @@ public partial class SettingsPanelControl : UserControl
         EntriesList.ItemsSource = _allEntries
             .Where(entry =>
                 entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                entry.Aliases.Any(alias => alias.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                (entry.Aliases ?? []).Any(alias => alias is not null && alias.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         SearchWatermark.Visibility = Visibility.Collapsed;
     }
@@ -136,7 +136,7 @@ public partial class SettingsPanelControl : UserControl
                 .Append(entry.Name).Append('\u001e')
                 .Append(entry.Target).Append('\u001e')
                 .Append(entry.Icon).Append('\u001e')
-                .Append(string.Join('\u001d', entry.Aliases)).Append('\u001f');
+                .Append(string.Join('\u001d', entry.Aliases ?? [])).Append('\u001f');
         }
 
         return builder.ToString();
@@ -170,7 +170,14 @@ public partial class SettingsPanelControl : UserControl
 
         if (ConfirmDelete(entry.Name))
         {
-            _store.DeleteEntry(entry.Id);
+            try
+            {
+                _store.DeleteEntry(entry.Id);
+            }
+            catch (Exception ex)
+            {
+                ShowSaveFailed(ex);
+            }
         }
     }
 
@@ -242,10 +249,43 @@ public partial class SettingsPanelControl : UserControl
                 continue;
             }
 
-            _store.AddEntry(EntryInput.CreateFromPath(path));
+            try
+            {
+                _store.AddEntry(EntryInput.CreateFromPath(path));
+            }
+            catch (Exception ex)
+            {
+                ShowSaveFailed(ex);
+                break;
+            }
         }
 
         e.Handled = true;
+    }
+
+    private void ShowSaveFailed(Exception ex)
+    {
+        var title = Translate("flowlauncher_plugin_quickopen_save_failed_title");
+        var template = Translate("flowlauncher_plugin_quickopen_save_failed_subtitle");
+        string message;
+        try
+        {
+            message = string.Format(CultureInfo.CurrentCulture, template, ex.Message);
+        }
+        catch (FormatException)
+        {
+            message = template;
+        }
+
+        var owner = Window.GetWindow(this);
+        if (owner is not null)
+        {
+            MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        else
+        {
+            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void SetDragHighlight(bool active)
