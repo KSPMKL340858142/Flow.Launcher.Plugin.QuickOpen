@@ -3,7 +3,7 @@
   "ActionKeyword": "e",
   "Name": "Quick Open",
   "Description": "Quick launch apps, folders and websites by custom aliases and pinyin initials",
-  "Author": "zy",
+  "Author": "kk",
   "Website": "https://github.com/KSPMKL340858142/Flow.Launcher.Plugin.QuickOpen",
   "Version": "1.0.0",
   "Language": "csharp",
