@@ -1,0 +1,38 @@
+name: Publish Release
+
+on:
+  push:
+    branches: [ master ]
+    paths-ignore:
+      - .github/workflows/*
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: get version
+        id: version
+        uses: notiz-dev/github-action-json-property@release
+        with:
+          path: 'src/Flow.Launcher.Plugin.QuickOpen/plugin.json'
+          prop_path: 'Version'
+      - name: Build
+        run: |
+          dotnet publish 'src/Flow.Launcher.Plugin.QuickOpen/Flow.Launcher.Plugin.QuickOpen.csproj' -r win-x64 -c Release -o "QuickOpen-${{steps.version.outputs.prop}}"
+          7z a -tzip "QuickOpen-${{steps.version.outputs.prop}}.zip" "./QuickOpen-${{steps.version.outputs.prop}}/*"
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "QuickOpen*.zip"
+          tag_name: "v${{steps.version.outputs.prop}}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
