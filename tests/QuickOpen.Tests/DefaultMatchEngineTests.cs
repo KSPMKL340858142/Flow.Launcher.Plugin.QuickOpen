@@ -16,15 +16,14 @@ public class DefaultMatchEngineTests
         Aliases = [.. aliases]
     };
 
-    private static DefaultMatchEngine Engine(double halfLife = 7, double boostCap = 20, double fuzzy = 50, double prefixSwap = 0.5)
+    private static DefaultMatchEngine Engine(double halfLife = 7, double boostCap = 20, double fuzzy = 50)
     {
         var engine = new DefaultMatchEngine();
         engine.LoadSettings(new JsonObject
         {
             ["halfLifeDays"] = halfLife,
             ["boostCapPercent"] = boostCap,
-            ["fuzzyThresholdPercent"] = fuzzy,
-            ["prefixSwapFactor"] = prefixSwap
+            ["fuzzyThresholdPercent"] = fuzzy
         });
         return engine;
     }
@@ -56,17 +55,15 @@ public class DefaultMatchEngineTests
 
         var specs = engine.Parameters;
 
-        Assert.Equal(20, specs.Count);
+        Assert.Equal(17, specs.Count);
         Assert.Equal(
             [
                 "halfLifeDays",
                 "boostCapPercent",
                 "fuzzyThresholdPercent",
-                "leadingRatio",
                 "adjacentPairBonus",
                 "nonAdjacentPairBonus",
                 "completenessWeight",
-                "prefixRewardWeight",
                 "exactSyllableScorePerChar",
                 "initialLetterScore",
                 "innerLetterScore",
@@ -77,18 +74,17 @@ public class DefaultMatchEngineTests
                 "fuzzyRange",
                 "nonBoundaryFuzzyPenalty",
                 "maxPinyinSyllableLength",
-                "usageDecayBase",
-                "prefixSwapFactor"
+                "usageDecayBase"
             ],
             specs.Select(spec => spec.Key));
         Assert.Equal(
-            [7, 20, 50, 0.09, 5, 1, 20, 30, 25, 50, 25, 25, 1, 0.5, 20, 25, 0.2, 6, 0.5, 0.5],
+            [7, 20, 50, 5, 1, 20, 25, 50, 25, 25, 1, 0.5, 20, 25, 0.2, 6, 0.5],
             specs.Select(spec => spec.Default));
         Assert.Equal(
-            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 0, 0, 1, 0.01, 0],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 0, 0, 1, 0.01],
             specs.Select(spec => spec.Min));
         Assert.Equal(
-            [double.MaxValue, 100, 100, 1, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 100, 10, 1000, 1000, 1, 16, 1, 1],
+            [double.MaxValue, 100, 100, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 100, 10, 1000, 1000, 1, 16, 1],
             specs.Select(spec => spec.Max));
     }
 
@@ -101,11 +97,9 @@ public class DefaultMatchEngineTests
             ("halfLifeDays", 14),
             ("boostCapPercent", 35),
             ("fuzzyThresholdPercent", 65),
-            ("leadingRatio", 0.25),
             ("adjacentPairBonus", 8),
             ("nonAdjacentPairBonus", 2),
             ("completenessWeight", 24),
-            ("prefixRewardWeight", 36),
             ("exactSyllableScorePerChar", 30),
             ("initialLetterScore", 60),
             ("innerLetterScore", 18),
@@ -116,8 +110,7 @@ public class DefaultMatchEngineTests
             ("fuzzyRange", 30),
             ("nonBoundaryFuzzyPenalty", 0.35),
             ("maxPinyinSyllableLength", 8),
-            ("usageDecayBase", 0.6),
-            ("prefixSwapFactor", 0.6)
+            ("usageDecayBase", 0.6)
         };
         var input = new JsonObject();
         foreach (var (key, value) in values)
@@ -128,7 +121,7 @@ public class DefaultMatchEngineTests
         engine.LoadSettings(input);
         var saved = engine.SaveSettings();
 
-        Assert.Equal(20, saved.Count);
+        Assert.Equal(17, saved.Count);
         foreach (var (key, value) in values)
         {
             Assert.Equal(value, saved[key]!.GetValue<double>());
@@ -158,7 +151,7 @@ public class DefaultMatchEngineTests
     {
         var entry = Make("1", "测试", "taojian");
 
-        var result = Assert.Single(Engine(prefixSwap: 0).Rank("taojain", [entry], new JsonObject(), Now));
+        var result = Assert.Single(Engine().Rank("taojain", [entry], new JsonObject(), Now));
 
         Assert.Equal("taojian", result.MatchedAlias);
         Assert.Equal(382.617, result.Score, 3);
@@ -193,7 +186,7 @@ public class DefaultMatchEngineTests
     }
 
     [Fact]
-    public void Close_scores_below_leading_ratio_still_return_results()
+    public void Close_scores_all_results_returned()
     {
         var exact = Make("exact", "Exact", "vscode");
         var prefix = Make("prefix", "Prefix", "vscodehelper");
@@ -211,7 +204,7 @@ public class DefaultMatchEngineTests
     }
 
     [Fact]
-    public void Jaisu_typo_returns_watt_toolkit_with_default_leading_ratio()
+    public void Jaisu_typo_returns_watt_toolkit()
     {
         var watt = Make("1", "Watt Toolkit", "jiasu");
         var jiaowu = Make("2", "教务系统", "jiaowuxitong");
@@ -235,12 +228,8 @@ public class DefaultMatchEngineTests
     }
 
     [Fact]
-    public void Unswapped_prefix_noise_does_not_get_swap_reward()
+    public void Unswapped_prefix_noise_still_matches_own_alias()
     {
-        var parameters = new MatchParameters();
-
-        Assert.Equal(0, DefaultMatchEngine.ComputePrefixReward("zxcv", "zxcwanalyzer", parameters));
-
         var entry = Make("1", "随机工具", "zxcv");
         var results = Engine().Rank("zxcv", [entry], new JsonObject(), Now);
         Assert.Equal("1", Assert.Single(results).EntryId);
@@ -435,7 +424,7 @@ public class DefaultMatchEngineTests
     public void Empty_aliases_name_fallback_matches_typos_in_longer_name()
     {
         var entry = Make("1", "WPS Office", []);
-        var engine = Engine(prefixSwap: 0);
+        var engine = Engine();
 
         Assert.Equal(666.333, Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now)).Score, 3);
         Assert.Equal(258.004, Assert.Single(engine.Rank("wsp", [entry], new JsonObject(), Now)).Score, 3);
@@ -475,7 +464,7 @@ public class DefaultMatchEngineTests
     {
         var entry = Make("1", "WPS", "wps");
 
-        var result = Assert.Single(Engine(prefixSwap: 0).Rank("wsp", [entry], new JsonObject(), Now));
+        var result = Assert.Single(Engine().Rank("wsp", [entry], new JsonObject(), Now));
 
         Assert.Equal(380.896, result.Score, 3);
     }
@@ -589,7 +578,7 @@ public class DefaultMatchEngineTests
     {
         var entry = Make("1", "加速", "jiasu");
 
-        var result = Assert.Single(Engine(prefixSwap: 0).Rank("jaisu", [entry], new JsonObject(), Now));
+        var result = Assert.Single(Engine().Rank("jaisu", [entry], new JsonObject(), Now));
 
         Assert.Equal("jiasu", result.MatchedAlias);
         Assert.Equal(379.078, result.Score, 3);
