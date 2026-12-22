@@ -64,7 +64,16 @@ src/Flow.Launcher.Plugin.QuickOpen/
   Models/Entry.cs         用户数据模型（Id / Name / Target / Aliases / Icon）
   Storage/EntryStore.cs   条目与不透明 match JSON（settings + state）持久化，含旧格式迁移（界面不直接读写 JSON）
   Matching/IMatchEngine.cs 匹配引擎契约（MatchHit、ParameterSpec、IMatchEngine）
-  Matching/DefaultMatchEngine.cs 默认匹配、排序、衰减、参数与状态（可整体替换的算法文件）
+  Matching/DefaultMatchEngine.cs 四层评分主流程、参数管线与排序
+  Matching/MatchTier.cs   四层分数边界、质量权重与校准系数
+  Matching/AliasClassifier.cs 别名预分类（拼音 / 英文）
+  Matching/CharScorer.cs  英文字符级评分
+  Matching/AlignmentScorer.cs 拼音块级打分与对齐 DP
+  Matching/BlockSegmenter.cs 双切分（音节切 + 单字符切）
+  Matching/FuzzyMatcher.cs 模糊兜底（编辑距离）
+  Matching/PinyinSyllables.cs 413 音节表
+  Matching/UsageTracker.cs 使用状态读写与衰减
+  Matching/MatchParameters.cs 参数定义与校验
   Querying/QueryService.cs 查询与执行（只依赖 IMatchEngine）
   Querying/ShellLauncher.cs Shell 打开目标
   Settings/              设置面板与名片弹窗
@@ -80,10 +89,12 @@ tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的�
 其余代码只依赖 `IMatchEngine` 契约，`Matching/` 目录内部可自由替换：
 
 - `MatchParameters.cs`：20 个可调参数、默认值、范围校验与归一化
-- `AlignmentScorer.cs` / `FuzzyMatcher.cs` / `BlockSegmenter.cs` / `AliasIndex.cs` / `PinyinSyllables.cs` / `UsageTracker.cs`：算法各职责，均为 `internal`（除 `AliasIndex` 为实例类外均为静态）
+- `MatchTier.cs`：四层分数边界、质量权重与校准系数
+- `AliasClassifier.cs`：按音节表把别名预分类为拼音或英文
+- `CharScorer.cs` / `AlignmentScorer.cs` / `FuzzyMatcher.cs` / `BlockSegmenter.cs` / `AliasIndex.cs` / `PinyinSyllables.cs` / `UsageTracker.cs`：算法各职责，均为 `internal`（除 `AliasIndex` 为实例类外均为静态）
 - `ParameterSpec`：`Key`、`Default`、`Min`、`Max`（UI 调参入口已移除，仅供 JSON 读取校验）
 - `SaveSettings()` / `LoadSettings(json)`：全部参数在 `quickopen.json` 的 `match.settings` 中读写，缺失/非法回退默认
-- `Rank(...)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias)`；不修改条目与状态，不依赖当前时间
+- `Rank(...)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias, Tier, AliasType)`；不修改条目与状态，不依赖当前时间
 - `RecordUse(...)`：按惰性衰减返回新状态，不修改 `Entry`
 - `GetUsageDisplay(...)`：供名片显示使用次数
 
@@ -91,16 +102,18 @@ tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的�
 
 ## 匹配与排序规则
 
-1. 归一化：Unicode NFKC（全角转半角）、转小写、去除空白
-2. 双切分：别名和查询各生成两套切分——音节切（按 413 音节表做最少段数 DP，同段数切法全收）和全单字符切（整串逐字符切开）。两套交叉组合，取最高分。
-3. 单块匹配分：完整音节命中 = 25 × 块长度；首字母命中 = 50；块内字母 = 25；相邻交换 = 25。散落命中（非完整音节）乘位置衰减 `((块数 − 块序号)/块数)^0.5`。
-4. 聚合：各命中块的基础分做 softmax（T=1）加权平均，看命中质量而非命中数量。
-5. 奖励：相邻对 +5、非相邻顺序对 +1、连续完整度 `20×(相邻对数+1)/块数`、前缀奖励 `30×sqrt(查询长度/别名长度)`（查询是别名开头且长度≥2 时）；若查询与别名前缀只差一次相邻交换，前缀奖励乘以 `prefixSwapFactor`（默认 0.5）。
-6. 兜底：无任何有效命中时，退回字符级相似度（Damerau-Levenshtein 滑窗），相似度超过阈值给 20~45 分。阈值默认 50%，设为 100% 关闭。
-7. 决策：按分数降序，仅当 `(top1 − top2)/top1 ≥ 0.09` 才返回结果，否则返回空——表示"没有明显指向，不猜"。只有一条结果时直接返回。
-以上数值均可在 quickopen.json 的 match.settings 中调整，键名见参数表。
-8. 排序：结果按分数降序；同分时依次按使用次数加成、名称首字母、名称、Id。
-9. 衰减计数：`有效计数 = 计数 × 0.5^(经过天数 / 半衰期)`；只在查询排序与执行后更新时惰性计算；执行后 `新计数 = 当前有效计数 + 1`，并刷新上次使用时间
+1. 归一化：Unicode NFKC（全角转半角）、转小写、去除空白。
+2. 别名预分类：每个别名离线判定为「拼音」或「英文」——能按 413 音节表完整切开的算拼音，否则算英文。查询时不判语言，而是按候选别名自身的类型选路。
+3. 双切分：别名和查询各生成两套切分——音节切（按音节表做最少段数 DP，同段数切法全收）和全单字符切（整串逐字符切开）。两套交叉组合，取最高分。
+4. 四层评分：分数按数量级严格分层，高层永远压过低层，精确匹配在结构上不可能输给更长的包含式别名：
+   - **L1 精确**（1000+）：输入与别名完全相同。
+   - **L2 前缀**（500~999）：输入是别名开头且长度 ≥ 2，按 `500 + 499 × 输入长/别名长` 计分。单字符输入不走此层。
+   - **L3 音节/字符**（100~499）：拼音别名先按音节块匹配（完整音节、首字母、块内字母、相邻交换四类命中，配合 softmax 聚合与相邻/完整度奖励），块级匹配失败时回退到字符级相似度并打 0.90 折扣；英文别名直接走字符级相似度（编辑距离、字符覆盖、相邻交换等），打 0.88 校准。
+   - **L4 散落/模糊**（<100）：以上都不命中时，退回 Damerau-Levenshtein 滑窗相似度兜底，阈值默认 50%（设为 100 可关闭）。
+5. 排序与输出：按分数降序；同分时依次按使用次数加成、名称首字母、名称、Id。**有命中即全部返回**，不再用领先比例门槛挡空结果。
+6. 衰减计数：`有效计数 = 计数 × usageDecayBase^(经过天数 / 半衰期)`，加成上限为匹配分的 `boostCapPercent%`；只在查询排序与执行后惰性计算，执行后 `新计数 = 当前有效计数 + 1` 并刷新时间。
+
+第 3、4 层的权重与校准系数是编译常量；第 1、2、5、6 条的数值可在 `quickopen.json` 的 `match.settings` 中调整，键名见参数表。
 
 ## 许可证
 本项目使用 MIT 许可证，详见 LICENSE。
