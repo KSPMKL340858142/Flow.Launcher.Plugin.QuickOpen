@@ -8,6 +8,9 @@ namespace Flow.Launcher.Plugin.QuickOpen.Matching;
 internal sealed class AliasIndex
 {
     private readonly ConcurrentDictionary<string, string[][]> _aliasVariantsCache = new();
+    private readonly ConcurrentDictionary<string, string[][]> _primaryAliasVariantsCache = new();
+    private readonly ConcurrentDictionary<string, string[]> _singleAliasVariantCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _aliasTypeCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _aliasesCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Normalized, bool[] WordStarts)> _wordStartsCache = new(StringComparer.Ordinal);
 
@@ -15,6 +18,9 @@ internal sealed class AliasIndex
     {
         _aliasesCache.Clear();
         _aliasVariantsCache.Clear();
+        _primaryAliasVariantsCache.Clear();
+        _singleAliasVariantCache.Clear();
+        _aliasTypeCache.Clear();
         _wordStartsCache.Clear();
     }
 
@@ -68,6 +74,42 @@ internal sealed class AliasIndex
         variants.Add(normalizedAlias.Select(ch => ch.ToString()).ToArray());
         var result = variants.ToArray();
         _aliasVariantsCache[normalizedAlias] = result;
+        return result;
+    }
+
+    internal string[][] GetPrimaryAliasVariants(string normalizedAlias, int maxLength)
+    {
+        if (_primaryAliasVariantsCache.TryGetValue(normalizedAlias, out var cached))
+        {
+            return cached;
+        }
+
+        var result = BlockSegmenter.SegmentBlocks(normalizedAlias, maxLength).ToArray();
+        _primaryAliasVariantsCache[normalizedAlias] = result;
+        return result;
+    }
+
+    internal string[] GetSingleAliasVariant(string normalizedAlias)
+    {
+        if (_singleAliasVariantCache.TryGetValue(normalizedAlias, out var cached))
+        {
+            return cached;
+        }
+
+        var result = normalizedAlias.Select(ch => ch.ToString()).ToArray();
+        _singleAliasVariantCache[normalizedAlias] = result;
+        return result;
+    }
+
+    internal string GetAliasType(string normalizedAlias, int maxLength)
+    {
+        if (_aliasTypeCache.TryGetValue(normalizedAlias, out var cached))
+        {
+            return cached;
+        }
+
+        var result = AliasClassifier.Classify(normalizedAlias, maxLength);
+        _aliasTypeCache[normalizedAlias] = result;
         return result;
     }
 

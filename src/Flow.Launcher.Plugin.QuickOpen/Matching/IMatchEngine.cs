@@ -3,7 +3,12 @@ using Flow.Launcher.Plugin.QuickOpen.Models;
 
 namespace Flow.Launcher.Plugin.QuickOpen.Matching;
 
-public sealed record MatchHit(string EntryId, double Score, string MatchedAlias);
+public sealed record MatchHit(
+    string EntryId,
+    double Score,
+    string MatchedAlias,
+    MatchTier Tier = MatchTier.None,
+    string? AliasType = null);
 
 public sealed record ParameterSpec(
     string Key,

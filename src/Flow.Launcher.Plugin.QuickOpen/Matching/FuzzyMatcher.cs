@@ -50,7 +50,7 @@ internal static class FuzzyMatcher
         return true;
     }
 
-    private static double ComputeFuzzySimilarity(string query, string alias, bool[] wordStarts, MatchParameters parameters)
+    internal static double ComputeFuzzySimilarity(string query, string alias, bool[] wordStarts, MatchParameters parameters)
     {
         if (query.Length >= alias.Length)
         {
@@ -85,7 +85,7 @@ internal static class FuzzyMatcher
         return Math.Max(0.0, best);
     }
 
-    private static int DamerauLevenshteinDistance(string source, string target)
+    internal static int DamerauLevenshteinDistance(string source, string target)
     {
         var sourceLength = source.Length;
         var targetLength = target.Length;

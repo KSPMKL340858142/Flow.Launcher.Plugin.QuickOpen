@@ -9,7 +9,12 @@ internal static class AlignmentScorer
     [ThreadStatic] private static Dictionary<(int Last, int Count), AlignmentPath>? _nextBuffer;
     [ThreadStatic] private static List<(int Index, double Base)>[]? _optionsBuffer;
 
-    internal static double? ScoreAlignment(string[] queryBlocks, string[] aliasBlocks, double prefixReward, MatchParameters parameters)
+    internal static double? ScoreAlignment(
+        string[] queryBlocks,
+        string[] aliasBlocks,
+        double prefixReward,
+        MatchParameters parameters,
+        bool strongOnly = false)
     {
         var queryCount = queryBlocks.Length;
         var blockCount = aliasBlocks.Length;
@@ -20,7 +25,7 @@ internal static class AlignmentScorer
 
         if (blockCount > 64)
         {
-            return ScoreAlignmentLegacy(queryBlocks, aliasBlocks, prefixReward, parameters);
+            return ScoreAlignmentLegacy(queryBlocks, aliasBlocks, prefixReward, parameters, strongOnly);
         }
 
         var useBuffers = queryCount <= 32 && blockCount <= 64;
@@ -59,6 +64,11 @@ internal static class AlignmentScorer
         {
             for (var j = 1; j <= blockCount; j++)
             {
+                if (strongOnly && !HasStrongRelation(queryBlocks[i], aliasBlocks[j - 1]))
+                {
+                    continue;
+                }
+
                 var baseScore = GetTokenMatchScore(queryBlocks[i], aliasBlocks[j - 1], j, blockCount, parameters);
                 if (baseScore > 0)
                 {
@@ -195,7 +205,12 @@ internal static class AlignmentScorer
         return double.IsNegativeInfinity(best) ? null : best;
     }
 
-    internal static double? ScoreAlignmentLegacy(string[] queryBlocks, string[] aliasBlocks, double prefixReward, MatchParameters parameters)
+    internal static double? ScoreAlignmentLegacy(
+        string[] queryBlocks,
+        string[] aliasBlocks,
+        double prefixReward,
+        MatchParameters parameters,
+        bool strongOnly = false)
     {
         var queryCount = queryBlocks.Length;
         var blockCount = aliasBlocks.Length;
@@ -210,6 +225,11 @@ internal static class AlignmentScorer
             options[i] = [];
             for (var j = 1; j <= blockCount; j++)
             {
+                if (strongOnly && !HasStrongRelation(queryBlocks[i], aliasBlocks[j - 1]))
+                {
+                    continue;
+                }
+
                 var baseScore = GetTokenMatchScore(queryBlocks[i], aliasBlocks[j - 1], j, blockCount, parameters);
                 if (baseScore > 0)
                 {
@@ -397,8 +417,27 @@ internal static class AlignmentScorer
         return baseScore * decay;
     }
 
-    internal static bool AreAdjacentSwapped(string left, string right)
+    internal static bool HasStrongRelation(string queryBlock, string aliasBlock)
     {
+        if (string.Equals(queryBlock, aliasBlock, StringComparison.Ordinal) && aliasBlock.Length >= 2)
+        {
+            return true;
+        }
+
+        if (queryBlock.Length == 1 && aliasBlock.Length > 0 && aliasBlock[0] == queryBlock[0])
+        {
+            return true;
+        }
+
+        if (aliasBlock.Contains(queryBlock, StringComparison.Ordinal))
+        {
+            return queryBlock.Length >= 2;
+        }
+
+        return AreAdjacentSwapped(queryBlock, aliasBlock);
+    }
+
+    internal static bool AreAdjacentSwapped(string left, string right)    {
         if (left.Length != right.Length || left.Length < 2)
         {
             return false;
