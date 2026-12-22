@@ -139,8 +139,8 @@ public class DefaultMatchEngineTests
     }
 
     [Theory]
-    [InlineData("jaosu", "jiasu", "Watt Toolkit", "jiasu", 75)]
-    [InlineData("vscidr", "vscode", "VS Code", "VS Code", 69.605)]
+    [InlineData("jaosu", "jiasu", "Watt Toolkit", "jiasu", 343.168)]
+    [InlineData("vscidr", "vscode", "VS Code", "VS Code", 339.932)]
     public void Fuzzy_typos_match_acceptance_cases(string query, string alias, string name, string expectedAlias, double expectedScore)
     {
         var entry = Make("1", name, alias);
@@ -161,7 +161,7 @@ public class DefaultMatchEngineTests
         var result = Assert.Single(Engine(prefixSwap: 0).Rank("taojain", [entry], new JsonObject(), Now));
 
         Assert.Equal("taojian", result.MatchedAlias);
-        Assert.Equal(90.505, result.Score, 3);
+        Assert.Equal(382.617, result.Score, 3);
     }
 
     [Fact]
@@ -172,7 +172,11 @@ public class DefaultMatchEngineTests
 
         var results = Engine().Rank("b", [bilibili, bzhan], new JsonObject(), Now);
 
-        Assert.Empty(results);
+        Assert.Equal(["2", "1"], results.Select(result => result.EntryId));
+        Assert.Equal(347.060, results[0].Score, 3);
+        Assert.Equal(MatchTier.Block, results[0].Tier);
+        Assert.Equal(328.228, results[1].Score, 3);
+        Assert.Equal(MatchTier.Block, results[1].Tier);
     }
 
     [Fact]
@@ -182,14 +186,14 @@ public class DefaultMatchEngineTests
         var bili = Make("2", "B站", "B站");
         var engine = Engine();
 
-        Assert.Equal(125.973, Assert.Single(engine.Rank("  ＶＳＣＯＤＥ ", [entry], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(125.973, Assert.Single(engine.Rank("vscode", [entry], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(75.355, Assert.Single(engine.Rank("b站", [bili], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(49.271, Assert.Single(engine.Rank("ｂ", [Make("3", "Bili", "bilibili")], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(1006, Assert.Single(engine.Rank("  ＶＳＣＯＤＥ ", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(1006, Assert.Single(engine.Rank("vscode", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(1002, Assert.Single(engine.Rank("b站", [bili], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(365.774, Assert.Single(engine.Rank("ｂ", [Make("3", "Bili", "bilibili")], new JsonObject(), Now)).Score, 3);
     }
 
     [Fact]
-    public void Close_scores_below_leading_ratio_return_empty()
+    public void Close_scores_below_leading_ratio_still_return_results()
     {
         var exact = Make("exact", "Exact", "vscode");
         var prefix = Make("prefix", "Prefix", "vscodehelper");
@@ -197,7 +201,13 @@ public class DefaultMatchEngineTests
 
         var results = Engine().Rank("vscode", [typo, prefix, exact], new JsonObject(), Now);
 
-        Assert.Empty(results);
+        Assert.Equal(["exact", "prefix", "typo"], results.Select(result => result.EntryId));
+        Assert.Equal(1006, results[0].Score, 3);
+        Assert.Equal(749.5, results[1].Score, 3);
+        Assert.Equal(377.97, results[2].Score, 3);
+        Assert.Equal(MatchTier.Exact, results[0].Tier);
+        Assert.Equal(MatchTier.Prefix, results[1].Tier);
+        Assert.Equal(MatchTier.Block, results[2].Tier);
     }
 
     [Fact]
@@ -245,7 +255,7 @@ public class DefaultMatchEngineTests
         var results = Engine().Rank("stm", [watt, stm32], new JsonObject(), Now);
 
         Assert.Equal(["stm", "watt"], results.Select(result => result.EntryId));
-        Assert.Equal(79.914, results[0].Score, 3);
+        Assert.Equal(636.091, results[0].Score, 3);
     }
 
     [Fact]
@@ -257,7 +267,7 @@ public class DefaultMatchEngineTests
         var results = Engine().Rank("watt", [watt, mathType], new JsonObject(), Now);
 
         Assert.Equal(["watt", "math"], results.Select(result => result.EntryId));
-        Assert.Equal(90.810, results[0].Score, 3);
+        Assert.Equal(681.455, results[0].Score, 3);
     }
 
     [Fact]
@@ -270,7 +280,7 @@ public class DefaultMatchEngineTests
         var results = Engine(boostCap: 100).Rank("vscode", [typo, exact], state, Now);
 
         Assert.Equal(["exact", "typo"], results.Select(result => result.EntryId));
-        Assert.Equal(125.973, results[0].Score, 3);
+        Assert.Equal(1006, results[0].Score, 3);
     }
 
     [Fact]
@@ -283,8 +293,8 @@ public class DefaultMatchEngineTests
 
         var capped = Engine(boostCap: 20).Rank("js", [rare, popular, top], state, Now);
         Assert.Equal(["top", "popular", "rare"], capped.Select(result => result.EntryId));
-        Assert.Equal(75.355, capped[0].Score, 3);
-        Assert.Equal(49.721, capped[1].Score, 3);
+        Assert.Equal(1002, capped[0].Score, 3);
+        Assert.Equal(359.789, capped[1].Score, 3);
 
         var uncapped = Engine(boostCap: 0).Rank("js", [rare, popular, top], state, Now);
         Assert.Equal(["top", "rare", "popular"], uncapped.Select(result => result.EntryId));
@@ -346,7 +356,7 @@ public class DefaultMatchEngineTests
 
         var result = Assert.Single(Engine().Rank("jiasu", [entry], new JsonObject(), Now));
 
-        Assert.Equal(130, result.Score, 3);
+        Assert.Equal(1005, result.Score, 3);
         Assert.Equal("jiasu", result.MatchedAlias);
     }
 
@@ -377,8 +387,8 @@ public class DefaultMatchEngineTests
         var entry = Make("1", "C++ 工具", "   ");
         var engine = Engine();
 
-        Assert.Equal(90.944, Assert.Single(engine.Rank("c++", [entry], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(90.944, Assert.Single(engine.Rank("Ｃ＋＋", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(799.4, Assert.Single(engine.Rank("c++", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(799.4, Assert.Single(engine.Rank("Ｃ＋＋", [entry], new JsonObject(), Now)).Score, 3);
     }
 
     [Fact]
@@ -387,8 +397,8 @@ public class DefaultMatchEngineTests
         var entry = Make("1", "微信", []);
         var engine = Engine();
 
-        Assert.Equal(75.355, Assert.Single(engine.Rank("微信", [entry], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(45.355, Assert.Single(engine.Rank("微", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(1002, Assert.Single(engine.Rank("微信", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(328.228, Assert.Single(engine.Rank("微", [entry], new JsonObject(), Now)).Score, 3);
     }
 
     [Fact]
@@ -399,10 +409,11 @@ public class DefaultMatchEngineTests
 
         var byName = Assert.Single(engine.Rank("office", [entry], new JsonObject(), Now));
         Assert.Equal("WPS Office", byName.MatchedAlias);
-        Assert.Equal(88.5, byName.Score, 3);
+        Assert.Equal(363.34, byName.Score, 3);
 
         var byAliasOrName = Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now));
-        Assert.Equal(89.158, byAliasOrName.Score, 3);
+        Assert.Equal("wps", byAliasOrName.MatchedAlias);
+        Assert.Equal(1003, byAliasOrName.Score, 3);
     }
 
     [Fact]
@@ -413,11 +424,11 @@ public class DefaultMatchEngineTests
 
         var exactAlias = Assert.Single(engine.Rank("office", [entry], new JsonObject(), Now));
         Assert.Equal("office", exactAlias.MatchedAlias);
-        Assert.Equal(125.973, exactAlias.Score, 3);
+        Assert.Equal(1006, exactAlias.Score, 3);
 
         var namePrefix = Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now));
         Assert.Equal("WPS Office", namePrefix.MatchedAlias);
-        Assert.Equal(82.482, namePrefix.Score, 3);
+        Assert.Equal(666.333, namePrefix.Score, 3);
     }
 
     [Fact]
@@ -426,9 +437,9 @@ public class DefaultMatchEngineTests
         var entry = Make("1", "WPS Office", []);
         var engine = Engine(prefixSwap: 0);
 
-        Assert.Equal(82.482, Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(57.661, Assert.Single(engine.Rank("wsp", [entry], new JsonObject(), Now)).Score, 3);
-        Assert.Equal(67.079, Assert.Single(engine.Rank("offcie", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(666.333, Assert.Single(engine.Rank("wps", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(258.004, Assert.Single(engine.Rank("wsp", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(337.006, Assert.Single(engine.Rank("offcie", [entry], new JsonObject(), Now)).Score, 3);
     }
 
     [Fact]
@@ -466,7 +477,7 @@ public class DefaultMatchEngineTests
 
         var result = Assert.Single(Engine(prefixSwap: 0).Rank("wsp", [entry], new JsonObject(), Now));
 
-        Assert.Equal(59.158, result.Score, 3);
+        Assert.Equal(380.896, result.Score, 3);
     }
 
     [Fact]
@@ -476,7 +487,7 @@ public class DefaultMatchEngineTests
 
         var defaultMatched = Assert.Single(Engine().Rank("ai", [entry], new JsonObject(), Now));
         Assert.Equal("ajia", defaultMatched.MatchedAlias);
-        Assert.Equal(49.301, defaultMatched.Score, 3);
+        Assert.Equal(281.705, defaultMatched.Score, 3);
         var disabledMatched = Assert.Single(Engine(fuzzy: 100).Rank("ai", [entry], new JsonObject(), Now));
         Assert.Equal(defaultMatched.Score, disabledMatched.Score, 3);
 
@@ -490,12 +501,12 @@ public class DefaultMatchEngineTests
     {
         var entry = Make("1", "加速", "jiasu");
 
-        Assert.Equal(75, Assert.Single(Engine(fuzzy: 100).Rank("jaosu", [entry], new JsonObject(), Now)).Score, 3);
+        Assert.Equal(343.168, Assert.Single(Engine(fuzzy: 100).Rank("jaosu", [entry], new JsonObject(), Now)).Score, 3);
 
         var fallbackEntry = Make("2", "其他", "ajia");
         Assert.Single(Engine(fuzzy: 40).Rank("ai", [fallbackEntry], new JsonObject(), Now));
         var highThresholdMatched = Assert.Single(Engine(fuzzy: 100).Rank("ai", [fallbackEntry], new JsonObject(), Now));
-        Assert.Equal(49.301, highThresholdMatched.Score, 3);
+        Assert.Equal(281.705, highThresholdMatched.Score, 3);
     }
 
     [Fact]
@@ -519,12 +530,12 @@ public class DefaultMatchEngineTests
     }
 
     [Theory]
-    [InlineData("js", "jiasu", 49.721)]
-    [InlineData("wjss", "wenjiansousuo", 69.298)]
-    [InlineData("xnj", "xuniji", 59.158)]
-    [InlineData("xxt", "xuexitong", 59.158)]
-    [InlineData("txhy", "tengxunhuiyi", 69.298)]
-    [InlineData("bdwp", "baiduwangpan", 69.298)]
+    [InlineData("js", "jiasu", 359.789)]
+    [InlineData("wjss", "wenjiansousuo", 338.510)]
+    [InlineData("xnj", "xuniji", 371.038)]
+    [InlineData("xxt", "xuexitong", 352.418)]
+    [InlineData("txhy", "tengxunhuiyi", 342.602)]
+    [InlineData("bdwp", "baiduwangpan", 342.602)]
     public void Pinyin_initials_match_blocks(string query, string alias, double expectedScore)
     {
         var entry = Make("1", "测试", alias);
@@ -543,12 +554,12 @@ public class DefaultMatchEngineTests
 
         var result = Assert.Single(Engine().Rank("xij", [entry], new JsonObject(), Now));
         Assert.Equal("xuniji", result.MatchedAlias);
-        Assert.Equal(59.310, result.Score, 3);
+        Assert.Equal(280.125, result.Score, 3);
     }
 
     [Theory]
-    [InlineData("vivobgtj", 109.161)]
-    [InlineData("vivobotj", 109.161)]
+    [InlineData("vivobgtj", 296.774)]
+    [InlineData("vivobotj", 296.774)]
     public void Pinyin_initials_accept_all_minimal_segmentations(string query, double expectedScore)
     {
         var entry = Make("1", "测试", "vivobangongtaojian");
@@ -568,8 +579,8 @@ public class DefaultMatchEngineTests
         var exact = Assert.Single(engine.Rank("wjss", [entry], new JsonObject(), Now));
         var prefix = Assert.Single(engine.Rank("wjs", [entry], new JsonObject(), Now));
 
-        Assert.Equal(69.298, exact.Score, 3);
-        Assert.Equal(69.298, prefix.Score, 3);
+        Assert.Equal(338.510, exact.Score, 3);
+        Assert.Equal(331.220, prefix.Score, 3);
         Assert.True(prefix.Score <= exact.Score);
     }
 
@@ -581,14 +592,14 @@ public class DefaultMatchEngineTests
         var result = Assert.Single(Engine(prefixSwap: 0).Rank("jaisu", [entry], new JsonObject(), Now));
 
         Assert.Equal("jiasu", result.MatchedAlias);
-        Assert.Equal(75, result.Score, 3);
+        Assert.Equal(379.078, result.Score, 3);
     }
 
     [Theory]
-    [InlineData("zichuanyun", "zhichuanyun", 143.333)]
-    [InlineData("tenxun", "tengxun", 100)]
-    [InlineData("tenxunhuiyi", "tengxunhuiyi", 139.614)]
-    [InlineData("feisu", "feishu", 85)]
+    [InlineData("zichuanyun", "zhichuanyun", 393.113)]
+    [InlineData("tenxun", "tengxun", 371.463)]
+    [InlineData("tenxunhuiyi", "tengxunhuiyi", 398.536)]
+    [InlineData("feisu", "feishu", 360.577)]
     public void Fuzzy_pinyin_matches_through_block_degradation(string query, string alias, double expectedScore)
     {
         var entry = Make("1", "测试", alias);
@@ -611,15 +622,19 @@ public class DefaultMatchEngineTests
         var entries = new[] { sh, s, zh, z };
 
         var singleS = engine.Rank("s", entries, new JsonObject(), Now);
-        Assert.Empty(singleS);
+        Assert.Equal(["s", "sh"], singleS.Select(result => result.EntryId));
+        Assert.Equal(1001, singleS[0].Score, 3);
+        Assert.Equal(328.228, singleS[1].Score, 3);
 
         var twoS = engine.Rank("sh", entries, new JsonObject(), Now);
-        var shHit = Assert.Single(twoS);
-        Assert.Equal("sh", shHit.EntryId);
-        Assert.Equal(75.355, shHit.Score, 3);
+        Assert.Equal(["sh", "zh", "s"], twoS.Select(result => result.EntryId));
+        Assert.Equal("sh", twoS[0].EntryId);
+        Assert.Equal(1002, twoS[0].Score, 3);
 
         var singleZ = engine.Rank("z", entries, new JsonObject(), Now);
-        Assert.Empty(singleZ);
+        Assert.Equal(["z", "zh"], singleZ.Select(result => result.EntryId));
+        Assert.Equal(1001, singleZ[0].Score, 3);
+        Assert.Equal(328.228, singleZ[1].Score, 3);
     }
 
     [Fact]
@@ -629,13 +644,13 @@ public class DefaultMatchEngineTests
 
         var result = Assert.Single(Engine().Rank("3djm", [entry], new JsonObject(), Now));
 
-        Assert.Equal(69.298, result.Score, 3);
+        Assert.Equal(315.061, result.Score, 3);
     }
 
     [Theory]
-    [InlineData("jiasu", "jiasu", 130)]
-    [InlineData("wx", "wx", 75.355)]
-    [InlineData("vscode", "vscode", 125.973)]
+    [InlineData("jiasu", "jiasu", 1005)]
+    [InlineData("wx", "wx", 1002)]
+    [InlineData("vscode", "vscode", 1006)]
     public void Exact_aliases_score_every_matched_block(string query, string alias, double expectedScore)
     {
         var entry = Make("1", "测试", alias);
@@ -657,10 +672,10 @@ public class DefaultMatchEngineTests
 
         var dee = engine.Rank("dee", [qoder, edge, deepSeek], state, Now);
         Assert.Equal(["deepseek", "qoder", "edge"], dee.Select(result => result.EntryId));
-        Assert.Equal(83.532, dee[0].Score, 3);
+        Assert.Equal(687.125, dee[0].Score, 3);
 
         var dep = engine.Rank("dep", [qoder, edge, deepSeek], state, Now);
         Assert.Equal(["deepseek", "qoder", "edge"], dep.Select(result => result.EntryId));
-        Assert.Equal(66.605, dep[0].Score, 3);
+        Assert.Equal(284.338, dep[0].Score, 3);
     }
 }

@@ -89,7 +89,7 @@ public sealed class QueryServiceTests : IDisposable
 
         var defaultMatched = Assert.Single(service.Search("ai"));
         Assert.Equal("ajia", defaultMatched.MatchedAlias);
-        Assert.Equal(49.301, defaultMatched.Score, 3);
+        Assert.Equal(281.705, defaultMatched.Score, 3);
         engine.LoadSettings(new JsonObject { ["fuzzyThresholdPercent"] = 40 });
         store.SetSettings(engine.SaveSettings());
         var relaxed = Assert.Single(service.Search("ai"));
