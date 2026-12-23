@@ -49,7 +49,7 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
 | 引擎 + 134 条目常驻内存 | 0.4 MB（422.8 KB） |
 | 55 条目规模单次查询（均值） | 525 μs |
 
-评测（准确率/输入轨迹）数据待新数据集盲测后补充。
+在 177 条目的盲测数据集上（组 A 对齐组 4303 条、组 B 难题组 2201 条查询；官方口径排除 negative 与长度≤2 的 prefix），top1 正确率 **95%+**（组 A 99.24%、组 B 98.72%）。
 
 ## 常见问题
 
