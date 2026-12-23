@@ -6,15 +6,14 @@ Flow Launcher 插件：给程序、文件夹、网址起一个记得住的「简
 
 ## 功能
 
-- 简称 / 名称 / 拼音首字母 / 常见错拼容错（名称始终参与匹配，简称作为额外别名；结果标题始终显示条目「名称」）
+- 支持简称、名称、拼音首字母与常见错拼容错；名称始终参与匹配，结果标题显示条目名称
 - 拖入快捷方式、程序、文件夹，或手动新建条目
-- 图标：自动取目标图标 / 网站 favicon / 手动自定义
+- 图标自动取目标图标或网站 favicon，也可手动自定义
 - 使用次数加成（随时间衰减）
 
 ## 安装
 
-- 插件商店：审核通过后可在 Flow Launcher 插件商店搜索安装
-- 手动安装：从 GitHub Releases 下载 `QuickOpen-<版本>.zip`，解压到 Flow Launcher 插件目录后重启 Flow Launcher；也可用 `pm install <zip-url>` 安装
+- 从 GitHub Releases 下载插件 zip，解压到 Flow Launcher 插件目录后重启 Flow Launcher；也可使用 `pm install <zip-url>` 安装
 - 本地构建安装（需要 .NET 9 SDK）：
 
 ```powershell
@@ -26,38 +25,39 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
 
 - 输入 `e 加速`、`e jaosu`、`e b` 等，回车打开目标
 - 设置 → 插件 → 快捷打开：
-  - 列表行右侧：编辑 / 删除（一次点击进入名片）
+  - 列表行右侧可编辑或删除条目
   - 拖入快捷方式、程序或文件夹，或点「＋ 添加」手动新建（不会把全称自动填入简称）
-  - 名片：名称、目标、简称（标签增减，无简称时按名称匹配）、使用次数；未指定图标时自动使用目标图标（快捷方式 / 程序 / 文件夹等），网站目标会自动获取站点 favicon，点击左上角图标可自定义图标，右键恢复默认
-  - 匹配参数在 quickopen.json 的 match.settings 中调整（共 15 项）
-  - 设置 → 插件 → 快捷打开 → 勾选「在搜索结果中显示系统终端」后，搜索结果里会额外出现插件内置的 `cmd` / `shell`（使用最新环境变量）；默认关闭
+  - 名片中可编辑名称、目标、简称（标签增减）并查看使用次数；无简称时按名称匹配
+  - 未指定图标时自动使用目标图标，网站目标会获取站点 favicon；点击左上角图标可自定义，右键恢复默认
+  - 匹配参数在 `quickopen.json` 的 `match.settings` 中调整（共 15 项）
+  - 勾选「在搜索结果中显示系统终端」后，搜索结果会额外出现插件内置的 `cmd` / `shell`（使用最新环境变量）；默认关闭
 
 ## 行为说明
 
-- **启动方式**：`Process.Start(UseShellExecute = true)`，等同在资源管理器双击（支持文件关联、快捷方式、URL、文件夹）；插件内置的 `cmd` / `shell` 除外，它们使用非 Shell 方式启动并读取最新环境变量
+- **启动方式**：普通条目调用 `Process.Start(UseShellExecute = true)`，等同在资源管理器双击，支持文件关联、快捷方式、URL 与文件夹；内置 `cmd` / `shell` 使用非 Shell 方式启动
 - **不支持命令行参数**：目标只传给 `FileName`，不解析参数
-- **环境变量继承**：从 QuickOpen 打开的程序继承的是 Flow Launcher 进程的环境变量快照；改了系统环境变量后需**重启 Flow Launcher**（按 F5 只重载插件，无效）。在插件设置里开启「系统终端」后，搜索结果中的内置 `cmd` / `shell` 由插件自己从注册表读取最新环境变量，不受此限制；用户自己添加的 cmd 条目按普通程序处理。
+- **环境变量继承**：从 QuickOpen 打开的程序继承 Flow Launcher 进程的环境变量快照。修改系统或用户环境变量后需重启 Flow Launcher 才生效（按 F5 只重载插件，无效）。开启「系统终端」后，内置的 `cmd` / `shell` 由插件从注册表读取最新环境变量，不受此限制；用户自己添加的 cmd 条目按普通程序处理。
 - **数据文件**：`%APPDATA%\FlowLauncher\Settings\Plugins\Flow.Launcher.Plugin.QuickOpen\quickopen.json`（UTF-8 无 BOM）
 
 ## 性能与评测
 
-在 134 条目 / 5848 查询的基准数据集上实测（Release 构建，单线程；预热 1000 次查询后统计 5848 条查询；分配量为 `GC.GetAllocatedBytesForCurrentThread` 差值；内存为 `GC.GetTotalMemory(true)` 相对空引擎的增量）：
+在 134 条目 / 5848 查询的基准数据集上实测（Release 构建、单线程，预热 1000 次查询后统计；分配量取 `GC.GetAllocatedBytesForCurrentThread` 差值，内存取 `GC.GetTotalMemory(true)` 相对空引擎的增量）：
 
 | 指标 | 结果 |
-|---|---|
+|---|---:|
 | 单次查询耗时（均值 / P95） | 1204 μs / 1962 μs |
 | 单次查询分配量（均值） | 289.0 KB |
 | 引擎 + 134 条目常驻内存 | 0.4 MB（422.8 KB） |
 | 55 条目规模单次查询（均值） | 525 μs |
 
-在 177 条目的盲测数据集上（组 A 对齐组 4303 条、组 B 难题组 2201 条查询；官方口径排除 negative 与长度≤2 的 prefix），top1 正确率 **95%+**（组 A 99.24%、组 B 98.72%）。
+在 177 条目的盲测数据集上（组 A 对齐组 4303 条、组 B 难题组 2201 条查询；官方口径排除 negative 与长度 ≤2 的 prefix），top1 正确率 **95%+**（组 A 99.24%、组 B 98.72%）。
 
 ## 常见问题
 
 - 输入 `e xxx` 没有结果：
   1. 确认条目填写了简称或名称（名称始终参与匹配，简称只是额外别名）
-  2. 检查 Flow Launcher 中是否有其他插件（包括已禁用的内置「程序」插件）也把触发关键词设为 `e`。Flow Launcher 会把已禁用插件的关键词也注册进去，且多个插件共用同一关键词时谁生效是不确定的；请把其他插件的触发关键词改掉（内置「程序」插件默认关键词为 `*`）
-- 简称里的拼写差异较大时，可在 quickopen.json 的 match.settings 中调低 fuzzyThresholdPercent（设为 100 只关闭 L4 中仅靠相似度、无散落块命中的模糊兜底；L3 块级对齐命中与 L4 散落块命中仍会返回）
+  2. 检查是否有其他插件（含已禁用的内置「程序」插件）也把触发关键词设为 `e`。Flow Launcher 会注册已禁用插件的关键词，多个插件共用同一关键词时生效对象不确定，请改掉其他插件的关键词（内置「程序」插件默认为 `*`）
+- 简称拼写差异较大时，可在 `quickopen.json` 的 `match.settings` 中调低 `fuzzyThresholdPercent`。设为 100 只关闭 L4 中仅靠相似度、无散落块命中的模糊兜底；L3 块级对齐命中与 L4 散落块命中仍会返回
 
 ## 开发者
 
@@ -85,7 +85,7 @@ src/Flow.Launcher.Plugin.QuickOpen/
   Main.cs                 插件入口与唯一装配点（选择引擎，创建查询与设置面板）
   Models/Entry.cs         用户数据模型（Id / Name / Target / Aliases / Icon）
   Models/EntryInput.cs    拖入路径生成条目（名称 / 目标）
-  Storage/EntryStore.cs   条目、顶层 systemTerminals 开关与不透明 match JSON（settings + state）持久化，含旧格式迁移（界面不直接读写 JSON）
+  Storage/EntryStore.cs   条目、顶层 systemTerminals 开关与 match JSON 持久化，含旧格式迁移
   Matching/IMatchEngine.cs 匹配引擎契约（MatchHit、ParameterSpec、IMatchEngine）
   Matching/DefaultMatchEngine.cs 四层评分主流程、参数管线与排序
   Matching/TierScorer.cs  四层评分细节（L1~L4 打分、块匹配与特征计算）
@@ -122,13 +122,13 @@ tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的�
 - `MatchTier.cs`：四层分数边界、质量权重与校准系数
 - `AliasClassifier.cs`：按音节表把别名预分类为拼音或英文
 - `TierScorer.cs` / `CharScorer.cs` / `AlignmentScorer.cs` / `FuzzyMatcher.cs` / `BlockSegmenter.cs` / `AliasIndex.cs` / `PinyinSyllables.cs` / `UsageTracker.cs`：算法各职责，均为 `internal`（除 `AliasIndex` 为实例类外均为静态）
-- `ParameterSpec`：`Key`、`Default`、`Min`、`Max`（UI 调参入口已移除，仅供 JSON 读取校验）
+- `ParameterSpec`：`Key`、`Default`、`Min`、`Max`，供 JSON 读取校验
 - `SaveSettings()` / `LoadSettings(json)`：全部参数在 `quickopen.json` 的 `match.settings` 中读写，缺失/非法回退默认
 - `Rank(...)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias, Tier, AliasType)`；不修改条目与状态；排序中的使用次数按传入 `utcNow` 惰性衰减，相同输入与相同 `utcNow` 结果确定
 - `RecordUse(...)`：按惰性衰减返回新状态，不修改 `Entry`
 - `GetUsageDisplay(...)`：供名片显示使用次数
 
-提供另一个 `IMatchEngine` 实现并在 `Main.cs` 装配即可换掉整套匹配、排序、参数与状态，`Storage`、`QueryService`、`Settings` 无需改动；`Storage` 只存取不透明的 settings/state JSON。
+提供另一个 `IMatchEngine` 实现并在 `Main.cs` 装配即可替换整套匹配、排序、参数与状态，`Storage`、`QueryService`、`Settings` 无需改动；`Storage` 只存取不透明的 settings/state JSON。
 
 ## 许可证
 
