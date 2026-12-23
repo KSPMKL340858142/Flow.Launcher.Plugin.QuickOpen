@@ -54,6 +54,17 @@ public sealed class EntryStore
 
     public int SkippedEntryCount { get; private set; }
 
+    public bool SystemTerminalsEnabled
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _data.SystemTerminals;
+            }
+        }
+    }
+
     public void MarkSuperseded() => _superseded = true;
 
     public bool TryReload()
@@ -251,6 +262,27 @@ public sealed class EntryStore
         RaiseContentChanged();
     }
 
+    public void SetSystemTerminalsEnabled(bool enabled)
+    {
+        lock (_lock)
+        {
+            var previous = _data.SystemTerminals;
+            _data.SystemTerminals = enabled;
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                _data.SystemTerminals = previous;
+                throw;
+            }
+        }
+
+        RaiseChanged();
+        RaiseContentChanged();
+    }
+
     public void SetState(JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -428,6 +460,12 @@ public sealed class EntryStore
             }
         }
 
+        if (TryGetPropertyIgnoreCase(root, "systemTerminals", out var systemTerminalsElement) &&
+            systemTerminalsElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            data.SystemTerminals = systemTerminalsElement.GetBoolean();
+        }
+
         var entries = new List<Entry>();
         if (TryGetPropertyIgnoreCase(root, "entries", out var entriesElement) && !IsAbsent(entriesElement))
         {
@@ -496,6 +534,7 @@ public sealed class EntryStore
         var degraded = false;
         var skipped = 0;
         var legacy = new LegacyStoreData();
+        var systemTerminals = false;
 
         if (TryGetPropertyIgnoreCase(root, "version", out var versionElement) && !IsAbsent(versionElement))
         {
@@ -503,6 +542,12 @@ public sealed class EntryStore
             {
                 degraded = true;
             }
+        }
+
+        if (TryGetPropertyIgnoreCase(root, "systemTerminals", out var systemTerminalsElement) &&
+            systemTerminalsElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            systemTerminals = systemTerminalsElement.GetBoolean();
         }
 
         if (TryGetPropertyIgnoreCase(root, "parameters", out var parametersElement) && !IsAbsent(parametersElement))
@@ -573,6 +618,7 @@ public sealed class EntryStore
         _data = new StoreData
         {
             Version = 2,
+            SystemTerminals = systemTerminals,
             Entries = entries,
             Match = new MatchData
             {
@@ -914,6 +960,8 @@ public sealed class EntryStore
     private sealed class StoreData
     {
         public int Version { get; set; } = 2;
+
+        public bool SystemTerminals { get; set; }
 
         public List<Entry>? Entries { get; set; } = [];
 

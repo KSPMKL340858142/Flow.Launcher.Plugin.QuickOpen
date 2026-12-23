@@ -107,6 +107,19 @@
                 </ItemsControl>
             </ScrollViewer>
 
+            <CheckBox
+                x:Name="SystemTerminalsToggle"
+                Margin="0,10,0,0"
+                VerticalContentAlignment="Center"
+                Click="OnSystemTerminalsToggleClick"
+                Content="{DynamicResource flowlauncher_plugin_quickopen_system_terminals_toggle}" />
+            <TextBlock
+                Margin="24,2,0,0"
+                FontSize="11.5"
+                Foreground="{DynamicResource Color08B}"
+                Text="{DynamicResource flowlauncher_plugin_quickopen_system_terminals_hint}"
+                TextTrimming="CharacterEllipsis" />
+
             <Grid
                 x:Name="DropZone"
                 Height="44"

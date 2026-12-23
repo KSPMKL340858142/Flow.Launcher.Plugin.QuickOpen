@@ -22,6 +22,7 @@ public partial class SettingsPanelControl : UserControl
     private readonly Func<string, string, MessageBoxResult> _confirm;
     private string? _entriesSignature;
     private IReadOnlyList<Entry>? _allEntries;
+    private bool _initializing;
 
     public SettingsPanelControl(
         EntryStore store,
@@ -72,16 +73,56 @@ public partial class SettingsPanelControl : UserControl
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 RefreshEntries();
+                RefreshSystemTerminalsToggle();
             }));
             return;
         }
 
         RefreshEntries();
+        RefreshSystemTerminalsToggle();
     }
 
     private void RefreshAll()
     {
         RefreshEntries();
+        RefreshSystemTerminalsToggle();
+    }
+
+    private void RefreshSystemTerminalsToggle()
+    {
+        var enabled = _store.SystemTerminalsEnabled;
+        if (SystemTerminalsToggle.IsChecked == enabled)
+        {
+            return;
+        }
+
+        _initializing = true;
+        try
+        {
+            SystemTerminalsToggle.IsChecked = enabled;
+        }
+        finally
+        {
+            _initializing = false;
+        }
+    }
+
+    private void OnSystemTerminalsToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+        {
+            return;
+        }
+
+        try
+        {
+            _store.SetSystemTerminalsEnabled(SystemTerminalsToggle.IsChecked == true);
+        }
+        catch (Exception ex)
+        {
+            RefreshSystemTerminalsToggle();
+            ShowSaveFailed(ex);
+        }
     }
 
     private void RefreshEntries()

@@ -101,7 +101,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
             results.Add(new Result
             {
                 Title = entry.Name,
-                SubTitle = entry.Target,
+                SubTitle = SystemTerminalLauncher.ResolveSubtitle(entry, _queryService.GetBuiltinSubtitleKey, Translate),
                 IcoPath = iconPath,
                 // Flow Launcher re-sorts plugin results by Score, so encode Rank order as descending scores.
                 Score = resultCount - index,

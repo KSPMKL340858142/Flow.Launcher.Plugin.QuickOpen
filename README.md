@@ -30,12 +30,13 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
   - 拖入快捷方式、程序或文件夹，或点「＋ 添加」手动新建（不会把全称自动填入简称）
   - 名片：名称、目标、简称（标签增减，无简称时按名称匹配）、使用次数；未指定图标时自动使用目标图标（快捷方式 / 程序 / 文件夹等），网站目标会自动获取站点 favicon，点击左上角图标可自定义图标，右键恢复默认
   - 匹配参数在 quickopen.json 的 match.settings 中调整（共 17 项）
+  - 设置 → 插件 → 快捷打开 → 勾选「在搜索结果中显示系统终端」后，搜索结果里会额外出现插件内置的 `cmd` / `shell`（使用最新环境变量）；默认关闭
 
 ## 行为说明
 
-- **启动方式**：`Process.Start(UseShellExecute = true)`，等同在资源管理器双击（支持文件关联、快捷方式、URL、文件夹）
+- **启动方式**：`Process.Start(UseShellExecute = true)`，等同在资源管理器双击（支持文件关联、快捷方式、URL、文件夹）；插件内置的 `cmd` / `shell` 除外，它们使用非 Shell 方式启动并读取最新环境变量
 - **不支持命令行参数**：目标只传给 `FileName`，不解析参数
-- **环境变量继承**：启动的进程继承的是 Flow Launcher 进程的环境变量快照；改了系统环境变量后必须**重启 Flow Launcher**，否则新启动的 cmd/程序看到的还是旧环境变量
+- **环境变量继承**：从 QuickOpen 打开的程序继承的是 Flow Launcher 进程的环境变量快照；改了系统环境变量后需**重启 Flow Launcher**（按 F5 只重载插件，无效）。在插件设置里开启「系统终端」后，搜索结果中的内置 `cmd` / `shell` 由插件自己从注册表读取最新环境变量，不受此限制；用户自己添加的 cmd 条目按普通程序处理。
 - **数据文件**：`%APPDATA%\FlowLauncher\Settings\Plugins\Flow.Launcher.Plugin.QuickOpen\quickopen.json`（UTF-8 无 BOM）
 
 ## 性能与评测

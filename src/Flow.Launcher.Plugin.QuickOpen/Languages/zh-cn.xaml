@@ -8,6 +8,10 @@
 
     <system:String x:Key="flowlauncher_plugin_quickopen_drop_hint">拖入快捷方式、程序或文件夹</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_add">＋ 添加</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminals_toggle">在搜索结果中显示系统终端（cmd / shell，使用最新环境变量）</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminals_hint">关闭时行为与之前完全一致；你自己添加的 cmd 条目按普通程序打开</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_cmd_subtitle">由 QuickOpen 提供 · 系统命令提示符（使用最新环境变量）</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_shell_subtitle">由 QuickOpen 提供 · PowerShell（使用最新环境变量）</system:String>
 
     <system:String x:Key="flowlauncher_plugin_quickopen_matching_sorting">匹配与排序</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_fold_summary">{0} {1}</system:String>

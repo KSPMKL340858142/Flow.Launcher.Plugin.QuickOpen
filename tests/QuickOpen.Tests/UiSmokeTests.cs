@@ -217,6 +217,42 @@ public sealed class UiSmokeTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Settings_panel_system_terminals_toggle_reflects_store_and_click_persists()
+    {
+        RunSta(() =>
+        {
+            var store = new EntryStore(_tempDirectory);
+            var panel = new SettingsPanelControl(store, EngineFor(store), key => key, (_, _) => MessageBoxResult.Yes);
+            panel.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            var toggle = Assert.IsType<CheckBox>(panel.FindName("SystemTerminalsToggle"));
+
+            Assert.False(toggle.IsChecked);
+
+            toggle.IsChecked = true;
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.True(store.SystemTerminalsEnabled);
+            var root = JsonNode.Parse(File.ReadAllText(store.DataFilePath))!.AsObject();
+            Assert.True(root["systemTerminals"]!.GetValue<bool>());
+
+            // A newly loaded panel starts from the persisted value; clicking off persists false.
+            var reloaded = new EntryStore(_tempDirectory);
+            var secondPanel = new SettingsPanelControl(reloaded, EngineFor(reloaded), key => key, (_, _) => MessageBoxResult.Yes);
+            secondPanel.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            var secondToggle = Assert.IsType<CheckBox>(secondPanel.FindName("SystemTerminalsToggle"));
+            Assert.True(secondToggle.IsChecked);
+
+            secondToggle.IsChecked = false;
+            secondToggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.False(reloaded.SystemTerminalsEnabled);
+            Assert.False(new EntryStore(_tempDirectory).SystemTerminalsEnabled);
+
+            // Store changes from elsewhere keep the checkbox in sync.
+            reloaded.SetSystemTerminalsEnabled(true);
+            Assert.True(secondToggle.IsChecked);
+        });
+    }
+
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent)
         where T : DependencyObject
     {

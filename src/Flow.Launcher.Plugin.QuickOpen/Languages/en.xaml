@@ -8,6 +8,10 @@
 
     <system:String x:Key="flowlauncher_plugin_quickopen_drop_hint">Drop shortcuts, programs or folders here</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_add">+ Add</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminals_toggle">Show system terminals in search results (cmd / shell, with fresh environment variables)</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminals_hint">When off, nothing changes; cmd entries you added yourself open like any other program</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_cmd_subtitle">Provided by QuickOpen · Command Prompt (fresh environment variables)</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_shell_subtitle">Provided by QuickOpen · PowerShell (fresh environment variables)</system:String>
 
     <system:String x:Key="flowlauncher_plugin_quickopen_matching_sorting">Matching &amp; Ranking</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_fold_summary">{0} {1}</system:String>
