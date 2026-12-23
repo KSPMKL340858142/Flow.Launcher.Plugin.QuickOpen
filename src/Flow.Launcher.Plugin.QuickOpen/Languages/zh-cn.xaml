@@ -49,4 +49,10 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_open_failed_subtitle">无法打开：{0}</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_save_failed_title">保存失败</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_save_failed_subtitle">无法写入数据文件：{0}</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_title">数据文件提示</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_corrupt_backup">数据文件已损坏，原文件已备份为：{0}</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_skipped_entries">已跳过 {0} 条无法读取的条目，其余内容已正常加载。</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_repaired">数据文件部分字段格式不正确，已自动修复并保留可用内容。</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_failed_title">读取失败</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_failed_subtitle">无法读取数据文件，本次运行不会覆盖原文件；文件可用后会自动重试加载。</system:String>
 </ResourceDictionary>

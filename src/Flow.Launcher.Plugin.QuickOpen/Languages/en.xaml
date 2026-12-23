@@ -49,4 +49,10 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_open_failed_subtitle">Cannot open: {0}</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_save_failed_title">Save failed</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_save_failed_subtitle">Cannot write data file: {0}</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_title">Data file notice</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_corrupt_backup">The data file was corrupted and backed up to: {0}</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_skipped_entries">Skipped {0} unreadable entries; the rest loaded normally.</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_notice_repaired">Some fields in the data file had invalid types and were repaired; usable content was kept.</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_failed_title">Failed to load</system:String>
+    <system:String x:Key="flowlauncher_plugin_quickopen_load_failed_subtitle">Cannot read the data file. The original file will not be overwritten; loading will be retried automatically once the file is available.</system:String>
 </ResourceDictionary>

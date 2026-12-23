@@ -23,9 +23,12 @@ public sealed class EntryStore
         AllowTrailingCommas = true
     };
 
+    private const int LoadAttempts = 3;
+    private static readonly TimeSpan LoadRetryDelay = TimeSpan.FromMilliseconds(100);
+
     private StoreData _data = new();
 
-    private bool _loadFailed;
+    private volatile bool _loadFailed;
 
     public EntryStore(string dataDirectory)
     {
@@ -39,6 +42,29 @@ public sealed class EntryStore
     }
 
     public string DataFilePath { get; }
+
+    public bool IsLoadFailed => _loadFailed;
+
+    public string? LoadNotice { get; private set; }
+
+    public string? CorruptBackupPath { get; private set; }
+
+    public int SkippedEntryCount { get; private set; }
+
+    public bool TryReload()
+    {
+        lock (_lock)
+        {
+            if (!_loadFailed)
+            {
+                return true;
+            }
+
+            _loadFailed = false;
+            Load();
+            return !_loadFailed;
+        }
+    }
 
     public event EventHandler? Changed;
 
@@ -267,107 +293,234 @@ public sealed class EntryStore
 
     private void Load()
     {
+        LoadNotice = null;
+        CorruptBackupPath = null;
+        SkippedEntryCount = 0;
+        _data = new StoreData();
+
         if (!File.Exists(DataFilePath))
         {
-            _data = new StoreData();
             return;
         }
 
+        string json;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                json = File.ReadAllText(DataFilePath, Encoding.UTF8);
+                break;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= LoadAttempts)
+                {
+                    _loadFailed = true;
+                    return;
+                }
+
+                Thread.Sleep(LoadRetryDelay);
+            }
+        }
+
+        JsonDocument document;
         try
         {
-            var json = File.ReadAllText(DataFilePath, Encoding.UTF8);
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+            document = JsonDocument.Parse(json, new JsonDocumentOptions
             {
                 CommentHandling = JsonCommentHandling.Skip,
                 AllowTrailingCommas = true
             });
-
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                throw new JsonException("The store root must be a JSON object.");
-            }
-
-            var hasMatch = document.RootElement.EnumerateObject()
-                .Any(property => string.Equals(property.Name, "match", StringComparison.OrdinalIgnoreCase));
-
-            if (hasMatch)
-            {
-                LoadCurrent(json);
-            }
-            else
-            {
-                LoadLegacy(json);
-                TrySaveMigrated();
-            }
         }
         catch (JsonException)
         {
-            BackupCorruptFile();
-            _data = new StoreData();
+            HandleCorruptFile();
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        using (document)
         {
-            _loadFailed = true;
-            _data = new StoreData();
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                HandleCorruptFile();
+                return;
+            }
+
+            if (TryGetPropertyIgnoreCase(root, "match", out _))
+            {
+                LoadCurrent(root);
+            }
+            else if (LoadLegacy(root))
+            {
+                TrySaveMigrated();
+            }
         }
     }
 
-    private void LoadCurrent(string json)
+    private void HandleCorruptFile()
     {
-        var loaded = JsonSerializer.Deserialize<StoreData>(json, _jsonOptions) ?? new StoreData();
-        loaded.Entries = (loaded.Entries ?? [])
-            .Where(entry => entry is not null)
-            .Select(SanitizeEntry)
-            .ToList();
-        EnsureUniqueIds(loaded.Entries);
-        loaded.Match ??= new MatchData();
-        loaded.Match.Settings ??= new JsonObject();
-        loaded.Match.State ??= new JsonObject();
-        _data = loaded;
+        CorruptBackupPath = BackupCorruptFile();
+        _data = new StoreData();
+        LoadNotice = CorruptBackupPath is null
+            ? "The data file is corrupt and could not be backed up."
+            : $"The data file is corrupt and was backed up to {CorruptBackupPath}.";
     }
 
-    private void LoadLegacy(string json)
+    private void LoadCurrent(JsonElement root)
     {
-        var legacy = JsonSerializer.Deserialize<LegacyStoreData>(json, _jsonOptions) ?? new LegacyStoreData();
+        var degraded = false;
+        var skipped = 0;
+        var data = new StoreData();
+
+        if (TryGetPropertyIgnoreCase(root, "version", out var versionElement) && !IsAbsent(versionElement))
+        {
+            if (TryReadVersion(versionElement, out var version))
+            {
+                data.Version = version;
+            }
+            else
+            {
+                degraded = true;
+            }
+        }
+
         var entries = new List<Entry>();
-        var stateEntries = new JsonObject();
-
-        foreach (var raw in legacy.Entries ?? [])
+        if (TryGetPropertyIgnoreCase(root, "entries", out var entriesElement) && !IsAbsent(entriesElement))
         {
-            if (raw is null)
+            if (entriesElement.ValueKind == JsonValueKind.Array)
             {
-                continue;
-            }
-
-            var entry = SanitizeEntry(new Entry
-            {
-                Id = raw.Id ?? string.Empty,
-                Name = raw.Name ?? string.Empty,
-                Target = raw.Target ?? string.Empty,
-                Aliases = raw.Aliases?.Where(alias => alias is not null).Select(alias => alias!).ToList() ?? [],
-                Icon = raw.Icon ?? string.Empty
-            });
-            entries.Add(entry);
-
-            var usageCount = raw.UsageCount;
-            if (double.IsNaN(usageCount) || double.IsInfinity(usageCount) || usageCount < 0)
-            {
-                usageCount = 0;
-            }
-
-            var lastUsed = raw.LastUsedUtc is { } last ? NormalizeUtc(last) : (DateTime?)null;
-            if ((usageCount > 0 || lastUsed is not null) && !stateEntries.ContainsKey(entry.Id))
-            {
-                var usage = new JsonObject
+                foreach (var element in entriesElement.EnumerateArray())
                 {
-                    ["usageCount"] = usageCount
-                };
-                if (lastUsed is { } lastUsedUtc)
+                    var entry = TryDeserializeEntry(element);
+                    if (entry is null)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    entries.Add(entry);
+                }
+            }
+            else
+            {
+                degraded = true;
+            }
+        }
+
+        EnsureUniqueIds(entries);
+        data.Entries = entries;
+
+        var match = new MatchData();
+        if (TryGetPropertyIgnoreCase(root, "match", out var matchElement) && !IsAbsent(matchElement))
+        {
+            if (matchElement.ValueKind == JsonValueKind.Object)
+            {
+                if (TryGetPropertyIgnoreCase(matchElement, "version", out var matchVersion) && !IsAbsent(matchVersion))
                 {
-                    usage["lastUsedUtc"] = JsonValue.Create(lastUsedUtc);
+                    if (TryReadVersion(matchVersion, out var version))
+                    {
+                        match.Version = version;
+                    }
+                    else
+                    {
+                        degraded = true;
+                    }
                 }
 
-                stateEntries[entry.Id] = usage;
+                match.Settings = ReadJsonObject(matchElement, "settings", ref degraded);
+                match.State = ReadJsonObject(matchElement, "state", ref degraded);
+            }
+            else
+            {
+                degraded = true;
+            }
+        }
+
+        data.Match = match;
+        _data = data;
+        SkippedEntryCount = skipped;
+        if (degraded || skipped > 0)
+        {
+            LoadNotice = skipped > 0
+                ? $"Skipped {skipped} unreadable entries while loading the data file."
+                : "Invalid field types in the data file were repaired while loading.";
+        }
+    }
+
+    private bool LoadLegacy(JsonElement root)
+    {
+        var degraded = false;
+        var skipped = 0;
+        var legacy = new LegacyStoreData();
+
+        if (TryGetPropertyIgnoreCase(root, "version", out var versionElement) && !IsAbsent(versionElement))
+        {
+            if (!TryReadVersion(versionElement, out _))
+            {
+                degraded = true;
+            }
+        }
+
+        if (TryGetPropertyIgnoreCase(root, "parameters", out var parametersElement) && !IsAbsent(parametersElement))
+        {
+            legacy.Parameters = ReadJsonObject(root, "parameters", ref degraded);
+        }
+
+        var entries = new List<Entry>();
+        var stateEntries = new JsonObject();
+        if (TryGetPropertyIgnoreCase(root, "entries", out var entriesElement) && !IsAbsent(entriesElement))
+        {
+            if (entriesElement.ValueKind != JsonValueKind.Array)
+            {
+                degraded = true;
+            }
+            else
+            {
+                foreach (var rawElement in entriesElement.EnumerateArray())
+                {
+                    var raw = TryDeserializeLegacyEntry(rawElement);
+                    if (raw is null)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var entry = SanitizeEntry(new Entry
+                    {
+                        Id = raw.Id ?? string.Empty,
+                        Name = raw.Name ?? string.Empty,
+                        Target = raw.Target ?? string.Empty,
+                        Aliases = raw.Aliases?.Where(alias => alias is not null).Select(alias => alias!).ToList() ?? [],
+                        Icon = raw.Icon ?? string.Empty
+                    });
+                    entries.Add(entry);
+
+                    var usageCount = raw.UsageCount;
+                    if (double.IsNaN(usageCount) || double.IsInfinity(usageCount) || usageCount < 0)
+                    {
+                        usageCount = 0;
+                    }
+
+                    var lastUsed = raw.LastUsedUtc is { } last ? NormalizeUtc(last) : (DateTime?)null;
+                    if ((usageCount > 0 || lastUsed is not null) && !stateEntries.ContainsKey(entry.Id))
+                    {
+                        var usage = new JsonObject
+                        {
+                            ["usageCount"] = usageCount
+                        };
+                        if (lastUsed is { } lastUsedUtc)
+                        {
+                            usage["lastUsedUtc"] = JsonValue.Create(lastUsedUtc);
+                        }
+
+                        stateEntries[entry.Id] = usage;
+                    }
+                }
             }
         }
 
@@ -387,6 +540,111 @@ public sealed class EntryStore
                 }
             }
         };
+        SkippedEntryCount = skipped;
+        if (degraded || skipped > 0)
+        {
+            LoadNotice = skipped > 0
+                ? $"Skipped {skipped} unreadable entries while loading the data file."
+                : "Invalid field types in the data file were repaired while loading.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private Entry? TryDeserializeEntry(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        try
+        {
+            var entry = JsonSerializer.Deserialize<Entry>(element, _jsonOptions);
+            return entry is null ? null : SanitizeEntry(entry);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private LegacyEntry? TryDeserializeLegacyEntry(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<LegacyEntry>(element, _jsonOptions);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private JsonObject ReadJsonObject(JsonElement parent, string propertyName, ref bool degraded)
+    {
+        if (!TryGetPropertyIgnoreCase(parent, propertyName, out var element) || IsAbsent(element))
+        {
+            return new JsonObject();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            degraded = true;
+            return new JsonObject();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<JsonObject>(element, _jsonOptions) ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            degraded = true;
+            return new JsonObject();
+        }
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static bool IsAbsent(JsonElement element) =>
+        element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined;
+
+    private static bool TryReadVersion(JsonElement element, out int version)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Number when element.TryGetInt32(out version):
+                return true;
+            case JsonValueKind.String when int.TryParse(
+                element.GetString(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out version):
+                return true;
+            default:
+                version = 0;
+                return false;
+        }
     }
 
     private void TrySaveMigrated()
@@ -400,7 +658,7 @@ public sealed class EntryStore
         }
     }
 
-    private void BackupCorruptFile()
+    private string? BackupCorruptFile()
     {
         var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var basePath = $"{DataFilePath}.corrupt-{timestamp}";
@@ -414,10 +672,12 @@ public sealed class EntryStore
         try
         {
             File.Move(DataFilePath, backupPath);
+            return backupPath;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _loadFailed = true;
+            return null;
         }
     }
 

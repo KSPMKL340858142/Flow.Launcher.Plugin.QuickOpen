@@ -9,6 +9,8 @@ internal static class AlignmentScorer
     [ThreadStatic] private static Dictionary<(int Last, int Count), AlignmentPath>? _nextBuffer;
     [ThreadStatic] private static List<(int Index, double Base)>[]? _optionsBuffer;
 
+    internal const long MaxAlignmentCells = 1024;
+
     internal static double? ScoreAlignment(
         string[] queryBlocks,
         string[] aliasBlocks,
@@ -19,6 +21,11 @@ internal static class AlignmentScorer
         var queryCount = queryBlocks.Length;
         var blockCount = aliasBlocks.Length;
         if (queryCount == 0 || blockCount == 0)
+        {
+            return null;
+        }
+
+        if ((long)queryCount * blockCount > MaxAlignmentCells)
         {
             return null;
         }

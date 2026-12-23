@@ -17,6 +17,7 @@ namespace Flow.Launcher.Plugin.QuickOpen;
 public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
 {
     private const string PluginIconPath = "Images\\app.png";
+    private static readonly TimeSpan ReloadRetryInterval = TimeSpan.FromSeconds(5);
 
     private readonly ConcurrentDictionary<string, string> _iconCache = new(StringComparer.Ordinal);
 
@@ -24,6 +25,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
     private EntryStore _store = null!;
     private IMatchEngine _engine = null!;
     private QueryService _queryService = null!;
+    private DateTime _lastReloadAttemptUtc = DateTime.MinValue;
 
     public Task InitAsync(PluginInitContext context)
     {
@@ -40,6 +42,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         }
 
         _store = new EntryStore(dataDirectory);
+        ShowStoreNotices();
         _store.ContentChanged += (_, _) =>
         {
             _iconCache.Clear();
@@ -56,6 +59,12 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(query.Search))
         {
             return Task.FromResult(new List<Result>());
+        }
+
+        if (_store.IsLoadFailed && DateTime.UtcNow - _lastReloadAttemptUtc >= ReloadRetryInterval)
+        {
+            _lastReloadAttemptUtc = DateTime.UtcNow;
+            _store.TryReload();
         }
 
         var (matches, snapshot) = _queryService.SearchWithEntries(query.Search);
@@ -116,6 +125,42 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
     public string GetTranslatedPluginDescription() => Translate("flowlauncher_plugin_quickopen_plugin_description");
 
     private string Translate(string key) => _context.API.GetTranslation(key);
+
+    private void ShowStoreNotices()
+    {
+        if (_store.LoadNotice is not null)
+        {
+            var title = Translate("flowlauncher_plugin_quickopen_load_notice_title");
+            string content;
+            if (_store.CorruptBackupPath is { } backupPath)
+            {
+                content = string.Format(
+                    CultureInfo.CurrentCulture,
+                    Translate("flowlauncher_plugin_quickopen_load_notice_corrupt_backup"),
+                    backupPath);
+            }
+            else if (_store.SkippedEntryCount > 0)
+            {
+                content = string.Format(
+                    CultureInfo.CurrentCulture,
+                    Translate("flowlauncher_plugin_quickopen_load_notice_skipped_entries"),
+                    _store.SkippedEntryCount);
+            }
+            else
+            {
+                content = Translate("flowlauncher_plugin_quickopen_load_notice_repaired");
+            }
+
+            _context.API.ShowMsg(title, content);
+        }
+
+        if (_store.IsLoadFailed)
+        {
+            _context.API.ShowMsg(
+                Translate("flowlauncher_plugin_quickopen_load_failed_title"),
+                Translate("flowlauncher_plugin_quickopen_load_failed_subtitle"));
+        }
+    }
 
     private MessageBoxResult Confirm(string message, string title) =>
         _context.API.ShowMsgBox(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);

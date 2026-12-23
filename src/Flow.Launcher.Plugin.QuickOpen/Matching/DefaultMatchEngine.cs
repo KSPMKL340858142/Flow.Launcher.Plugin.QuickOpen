@@ -13,6 +13,10 @@ public sealed class DefaultMatchEngine : IMatchEngine
     private const string HalfLifeDaysKey = "halfLifeDays";
     private const string BoostCapPercentKey = "boostCapPercent";
     private const string FuzzyThresholdPercentKey = "fuzzyThresholdPercent";
+    // Pasted long text has no meaningful alias match and makes fuzzy/alignment cost grow too fast; reject it early.
+    internal const int MaxQueryLength = 64;
+    // Long aliases keep their first 128 characters for scoring so matching stays bounded yet still usable.
+    internal const int MaxAliasLength = 128;
 
     private static readonly ParameterSpec[] ParameterSpecs =
     [
@@ -100,6 +104,11 @@ public sealed class DefaultMatchEngine : IMatchEngine
     {
         var normalizedQuery = AliasIndex.Normalize(query);
         if (normalizedQuery.Length == 0)
+        {
+            return [];
+        }
+
+        if (normalizedQuery.Length > MaxQueryLength)
         {
             return [];
         }
@@ -252,6 +261,15 @@ public sealed class DefaultMatchEngine : IMatchEngine
             if (normalizedAlias.Length == 0)
             {
                 continue;
+            }
+
+            if (normalizedAlias.Length > MaxAliasLength)
+            {
+                normalizedAlias = normalizedAlias[..MaxAliasLength];
+                if (wordStarts.Length > MaxAliasLength)
+                {
+                    wordStarts = wordStarts[..MaxAliasLength];
+                }
             }
 
             var candidateAliasType = _aliasIndex.GetAliasType(normalizedAlias, maxPinyinLength);

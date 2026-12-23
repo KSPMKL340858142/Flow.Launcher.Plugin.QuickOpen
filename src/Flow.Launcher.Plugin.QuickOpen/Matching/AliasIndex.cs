@@ -11,7 +11,7 @@ internal sealed class AliasIndex
     private readonly ConcurrentDictionary<string, string[][]> _primaryAliasVariantsCache = new();
     private readonly ConcurrentDictionary<string, string[]> _singleAliasVariantCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _aliasTypeCache = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _aliasesCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Fingerprint, IReadOnlyList<string> Aliases)> _aliasesCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Normalized, bool[] WordStarts)> _wordStartsCache = new(StringComparer.Ordinal);
 
     public void Clear()
@@ -26,9 +26,11 @@ internal sealed class AliasIndex
 
     internal IReadOnlyList<string> GetSearchAliases(Entry entry)
     {
-        if (_aliasesCache.TryGetValue(entry.Id, out var cached))
+        var fingerprint = BuildFingerprint(entry);
+        if (_aliasesCache.TryGetValue(entry.Id, out var cached) &&
+            string.Equals(cached.Fingerprint, fingerprint, StringComparison.Ordinal))
         {
-            return cached;
+            return cached.Aliases;
         }
 
         var result = new List<string>();
@@ -43,7 +45,7 @@ internal sealed class AliasIndex
         }
 
         var snapshot = (IReadOnlyList<string>)result;
-        _aliasesCache[entry.Id] = snapshot;
+        _aliasesCache[entry.Id] = (fingerprint, snapshot);
         return snapshot;
 
         void AddCandidate(string? value)
@@ -62,6 +64,9 @@ internal sealed class AliasIndex
             result.Add(value);
         }
     }
+
+    private static string BuildFingerprint(Entry entry) =>
+        (entry.Name ?? string.Empty) + "\u001e" + string.Join('\u001d', entry.Aliases ?? []);
 
     internal string[][] GetAliasVariants(string normalizedAlias, int maxLength)
     {
