@@ -62,7 +62,15 @@ public sealed class QueryService
 
         try
         {
-            _store.UpdateState(state => _engine.RecordUse(state, snapshot.Id, utcNow));
+            _store.UpdateState(state =>
+            {
+                if (_store.GetEntrySnapshot(snapshot.Id) is null)
+                {
+                    return state;
+                }
+
+                return _engine.RecordUse(state, snapshot.Id, utcNow);
+            });
         }
         catch (Exception)
         {

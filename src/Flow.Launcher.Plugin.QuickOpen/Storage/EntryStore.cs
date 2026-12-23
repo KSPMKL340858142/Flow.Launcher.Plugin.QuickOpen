@@ -24,11 +24,14 @@ public sealed class EntryStore
     };
 
     private const int LoadAttempts = 3;
+    private const int MaxCorruptBackups = 5;
     private static readonly TimeSpan LoadRetryDelay = TimeSpan.FromMilliseconds(100);
 
     private StoreData _data = new();
 
     private volatile bool _loadFailed;
+    private volatile bool _superseded;
+    private bool _updatingState;
 
     public EntryStore(string dataDirectory)
     {
@@ -50,6 +53,8 @@ public sealed class EntryStore
     public string? CorruptBackupPath { get; private set; }
 
     public int SkippedEntryCount { get; private set; }
+
+    public void MarkSuperseded() => _superseded = true;
 
     public bool TryReload()
     {
@@ -190,6 +195,15 @@ public sealed class EntryStore
             }
 
             var backup = entries.ToList();
+            var stateEntries = _data.Match?.State?["entries"] as JsonObject;
+            var hadStateKey = false;
+            JsonNode? removedState = null;
+            if (stateEntries is not null && stateEntries.TryGetPropertyValue(id, out removedState))
+            {
+                hadStateKey = true;
+                stateEntries.Remove(id);
+            }
+
             entries.RemoveAll(entry => entry.Id == id);
             try
             {
@@ -198,10 +212,16 @@ public sealed class EntryStore
             catch
             {
                 _data.Entries = backup;
+                if (hadStateKey && stateEntries is not null)
+                {
+                    stateEntries[id] = removedState?.DeepClone();
+                }
+
                 throw;
             }
         }
 
+        DeleteEntryIconFile(id);
         RaiseChanged();
         RaiseContentChanged();
         return true;
@@ -260,23 +280,42 @@ public sealed class EntryStore
 
         lock (_lock)
         {
-            var match = EnsureMatch();
-            var previousState = match.State;
-            var nextState = update(CloneJson(match.State));
-            if (nextState is null)
+            if (_updatingState)
             {
-                throw new InvalidOperationException("State update returned null.");
+                throw new InvalidOperationException("Nested UpdateState is not supported.");
             }
 
-            match.State = CloneJson(nextState);
+            _updatingState = true;
             try
             {
-                Save();
+                var match = EnsureMatch();
+                var previousState = match.State;
+                var nextState = update(CloneJson(match.State));
+                if (nextState is null)
+                {
+                    throw new InvalidOperationException("State update returned null.");
+                }
+
+                var storedNextState = CloneJson(nextState);
+                if (JsonNode.DeepEquals(previousState, storedNextState))
+                {
+                    return;
+                }
+
+                match.State = storedNextState;
+                try
+                {
+                    Save();
+                }
+                catch
+                {
+                    match.State = previousState;
+                    throw;
+                }
             }
-            catch
+            finally
             {
-                match.State = previousState;
-                throw;
+                _updatingState = false;
             }
         }
 
@@ -498,6 +537,11 @@ public sealed class EntryStore
                         Aliases = raw.Aliases?.Where(alias => alias is not null).Select(alias => alias!).ToList() ?? [],
                         Icon = raw.Icon ?? string.Empty
                     });
+                    if (entries.Any(existing => existing.Id == entry.Id))
+                    {
+                        entry.Id = CreateUniqueId(entries);
+                    }
+
                     entries.Add(entry);
 
                     var usageCount = raw.UsageCount;
@@ -507,7 +551,7 @@ public sealed class EntryStore
                     }
 
                     var lastUsed = raw.LastUsedUtc is { } last ? NormalizeUtc(last) : (DateTime?)null;
-                    if ((usageCount > 0 || lastUsed is not null) && !stateEntries.ContainsKey(entry.Id))
+                    if (usageCount > 0 || lastUsed is not null)
                     {
                         var usage = new JsonObject
                         {
@@ -672,12 +716,86 @@ public sealed class EntryStore
         try
         {
             File.Move(DataFilePath, backupPath);
+            PruneCorruptBackups(backupPath);
             return backupPath;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _loadFailed = true;
             return null;
+        }
+    }
+
+    private void PruneCorruptBackups(string newestBackupPath)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(DataFilePath);
+            var fileName = Path.GetFileName(DataFilePath);
+            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
+            {
+                return;
+            }
+
+            var prefix = fileName + ".corrupt-";
+            var candidates = new List<(FileInfo Info, int Suffix)>();
+            foreach (var path in Directory.GetFiles(directory, prefix + "*"))
+            {
+                if (string.Equals(path, newestBackupPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var info = new FileInfo(path);
+                var remainder = info.Name.Length > prefix.Length ? info.Name[prefix.Length..] : string.Empty;
+                var suffix = 0;
+                if (remainder.Length > 16 && remainder[15] == '-' &&
+                    int.TryParse(remainder[16..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    suffix = parsed;
+                }
+
+                candidates.Add((info, suffix));
+            }
+
+            foreach (var candidate in candidates
+                         .OrderByDescending(item => item.Info.LastWriteTimeUtc)
+                         .ThenByDescending(item => item.Suffix)
+                         .ThenByDescending(item => item.Info.Name, StringComparer.Ordinal)
+                         .Skip(MaxCorruptBackups - 1))
+            {
+                try
+                {
+                    candidate.Info.Delete();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void DeleteEntryIconFile(string id)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(DataFilePath);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return;
+            }
+
+            var iconPath = Path.Combine(directory, "icons", id + ".ico");
+            if (File.Exists(iconPath))
+            {
+                File.Delete(iconPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
         }
     }
 
@@ -742,6 +860,11 @@ public sealed class EntryStore
 
     private void Save()
     {
+        if (_superseded)
+        {
+            throw new InvalidOperationException("This store instance has been superseded.");
+        }
+
         if (_loadFailed)
         {
             throw new InvalidOperationException("The store file could not be read; refusing to overwrite it.");
@@ -809,8 +932,6 @@ public sealed class EntryStore
     private sealed class LegacyStoreData
     {
         public JsonObject? Parameters { get; set; }
-
-        public List<LegacyEntry?>? Entries { get; set; }
     }
 
     private sealed class LegacyEntry

@@ -7,17 +7,15 @@ namespace Flow.Launcher.Plugin.QuickOpen.Matching;
 
 internal sealed class AliasIndex
 {
-    private readonly ConcurrentDictionary<string, string[][]> _aliasVariantsCache = new();
-    private readonly ConcurrentDictionary<string, string[][]> _primaryAliasVariantsCache = new();
+    private readonly ConcurrentDictionary<(string Alias, int MaxLength), string[][]> _primaryAliasVariantsCache = new();
     private readonly ConcurrentDictionary<string, string[]> _singleAliasVariantCache = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _aliasTypeCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Alias, int MaxLength), string> _aliasTypeCache = new();
     private readonly ConcurrentDictionary<string, (string Fingerprint, IReadOnlyList<string> Aliases)> _aliasesCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Normalized, bool[] WordStarts)> _wordStartsCache = new(StringComparer.Ordinal);
 
     public void Clear()
     {
         _aliasesCache.Clear();
-        _aliasVariantsCache.Clear();
         _primaryAliasVariantsCache.Clear();
         _singleAliasVariantCache.Clear();
         _aliasTypeCache.Clear();
@@ -68,29 +66,16 @@ internal sealed class AliasIndex
     private static string BuildFingerprint(Entry entry) =>
         (entry.Name ?? string.Empty) + "\u001e" + string.Join('\u001d', entry.Aliases ?? []);
 
-    internal string[][] GetAliasVariants(string normalizedAlias, int maxLength)
-    {
-        if (_aliasVariantsCache.TryGetValue(normalizedAlias, out var cached))
-        {
-            return cached;
-        }
-
-        var variants = BlockSegmenter.SegmentBlocks(normalizedAlias, maxLength);
-        variants.Add(normalizedAlias.Select(ch => ch.ToString()).ToArray());
-        var result = variants.ToArray();
-        _aliasVariantsCache[normalizedAlias] = result;
-        return result;
-    }
-
     internal string[][] GetPrimaryAliasVariants(string normalizedAlias, int maxLength)
     {
-        if (_primaryAliasVariantsCache.TryGetValue(normalizedAlias, out var cached))
+        var key = (normalizedAlias, maxLength);
+        if (_primaryAliasVariantsCache.TryGetValue(key, out var cached))
         {
             return cached;
         }
 
         var result = BlockSegmenter.SegmentBlocks(normalizedAlias, maxLength).ToArray();
-        _primaryAliasVariantsCache[normalizedAlias] = result;
+        _primaryAliasVariantsCache[key] = result;
         return result;
     }
 
@@ -108,13 +93,14 @@ internal sealed class AliasIndex
 
     internal string GetAliasType(string normalizedAlias, int maxLength)
     {
-        if (_aliasTypeCache.TryGetValue(normalizedAlias, out var cached))
+        var key = (normalizedAlias, maxLength);
+        if (_aliasTypeCache.TryGetValue(key, out var cached))
         {
             return cached;
         }
 
         var result = AliasClassifier.Classify(normalizedAlias, maxLength);
-        _aliasTypeCache[normalizedAlias] = result;
+        _aliasTypeCache[key] = result;
         return result;
     }
 

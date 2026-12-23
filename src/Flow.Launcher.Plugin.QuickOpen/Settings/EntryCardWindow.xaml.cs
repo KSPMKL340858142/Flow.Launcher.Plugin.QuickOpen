@@ -18,6 +18,7 @@ namespace Flow.Launcher.Plugin.QuickOpen.Settings;
 public partial class EntryCardWindow : Window
 {
     private const int AutoIconDebounceMilliseconds = 400;
+    private const int IconPreviewDebounceMilliseconds = 300;
     private static readonly HttpClient FaviconHttpClient = new()
     {
         Timeout = TimeSpan.FromSeconds(3)
@@ -36,6 +37,8 @@ public partial class EntryCardWindow : Window
 
     private string _iconPath;
     private CancellationTokenSource? _autoIconDebounceCts;
+    private CancellationTokenSource? _iconPreviewDebounceCts;
+    private string? _newFaviconWrittenPath;
     private bool _autoIconAttempted;
     private bool _isClosed;
     private int _iconVersion;
@@ -92,6 +95,8 @@ public partial class EntryCardWindow : Window
         _isClosed = true;
         _iconVersion++;
         CancelAutoIconDebounce();
+        CancelIconPreviewDebounce();
+        CleanupNewFavicon();
         base.OnClosed(e);
     }
 
@@ -147,11 +152,11 @@ public partial class EntryCardWindow : Window
         }
 
         UpdateHeader();
-        UpdateIconVisual();
         if (ReferenceEquals(sender, TargetBox))
         {
             UpdateRetryButtonState();
             ScheduleAutoIconFetch();
+            ScheduleIconPreviewUpdate();
         }
     }
 
@@ -304,6 +309,111 @@ public partial class EntryCardWindow : Window
         cts.Dispose();
     }
 
+    private void ScheduleIconPreviewUpdate()
+    {
+        CancelIconPreviewDebounce();
+        if (_isClosed || !IsLoaded)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _iconPreviewDebounceCts = cts;
+        _ = DebounceIconPreviewAsync(cts);
+    }
+
+    private async Task DebounceIconPreviewAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(IconPreviewDebounceMilliseconds, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_iconPreviewDebounceCts, cts))
+        {
+            return;
+        }
+
+        _iconPreviewDebounceCts = null;
+        cts.Dispose();
+
+        if (_isClosed)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            ApplyIconPreview();
+        }
+        else
+        {
+            _ = Dispatcher.InvokeAsync(ApplyIconPreview);
+        }
+    }
+
+    private void ApplyIconPreview()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateIconVisual();
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void CancelIconPreviewDebounce()
+    {
+        var cts = _iconPreviewDebounceCts;
+        _iconPreviewDebounceCts = null;
+        if (cts is null)
+        {
+            return;
+        }
+
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    private void CleanupNewFavicon()
+    {
+        if (!_isNew)
+        {
+            return;
+        }
+
+        var path = _newFaviconWrittenPath;
+        _newFaviconWrittenPath = null;
+        if (!string.IsNullOrEmpty(path))
+        {
+            TryDeleteFile(path);
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+    }
+
     private async Task TryFetchFaviconAsync()
     {
         var version = _iconVersion;
@@ -336,6 +446,17 @@ public partial class EntryCardWindow : Window
             Directory.CreateDirectory(iconsDirectory);
             var iconPath = Path.Combine(iconsDirectory, _entryId + ".ico");
             await File.WriteAllBytesAsync(iconPath, iconBytes);
+
+            if (_isNew)
+            {
+                if (_isClosed)
+                {
+                    TryDeleteFile(iconPath);
+                    return;
+                }
+
+                _newFaviconWrittenPath = iconPath;
+            }
 
             if (!CanApplyFetchedIcon(version, targetText))
             {
@@ -527,6 +648,11 @@ public partial class EntryCardWindow : Window
         {
             ShowSaveFailed(ex);
             return;
+        }
+
+        if (_isNew)
+        {
+            _newFaviconWrittenPath = null;
         }
 
         Close();

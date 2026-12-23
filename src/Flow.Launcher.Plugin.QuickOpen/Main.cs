@@ -17,6 +17,7 @@ namespace Flow.Launcher.Plugin.QuickOpen;
 public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
 {
     private const string PluginIconPath = "Images\\app.png";
+    private const int MaxResults = 30;
     private static readonly TimeSpan ReloadRetryInterval = TimeSpan.FromSeconds(5);
 
     private readonly ConcurrentDictionary<string, string> _iconCache = new(StringComparer.Ordinal);
@@ -30,6 +31,12 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
     public Task InitAsync(PluginInitContext context)
     {
         _context = context;
+        _iconCache.Clear();
+        if (_store is not null)
+        {
+            _store.MarkSuperseded();
+        }
+
         var dataDirectory = context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
         if (string.IsNullOrWhiteSpace(dataDirectory))
         {
@@ -46,6 +53,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
         _store.ContentChanged += (_, _) =>
         {
             _iconCache.Clear();
+            _engine.LoadSettings(_store.GetSettings());
             _engine.ClearCaches();
         };
         _engine = new DefaultMatchEngine();
@@ -77,9 +85,10 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
             }
         }
 
-        var results = new List<Result>(matches.Count);
+        var resultCount = Math.Min(matches.Count, MaxResults);
+        var results = new List<Result>(resultCount);
 
-        for (var index = 0; index < matches.Count; index++)
+        for (var index = 0; index < resultCount; index++)
         {
             var match = matches[index];
             if (!entries.TryGetValue(match.EntryId, out var entry))
@@ -95,7 +104,7 @@ public class Main : IAsyncPlugin, ISettingProvider, IPluginI18n
                 SubTitle = entry.Target,
                 IcoPath = iconPath,
                 // Flow Launcher re-sorts plugin results by Score, so encode Rank order as descending scores.
-                Score = matches.Count - index,
+                Score = resultCount - index,
                 AddSelectedCount = false,
                 RecordKey = entry.Id,
                 Action = _ =>

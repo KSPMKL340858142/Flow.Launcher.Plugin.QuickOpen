@@ -4,32 +4,6 @@ internal static class FuzzyMatcher
 {
     [ThreadStatic] private static int[]? _dlMatrixBuffer;
 
-    internal static bool TryScoreFuzzyFallback(
-        string normalizedQuery,
-        string normalizedAlias,
-        bool[] wordStarts,
-        double fuzzyThreshold,
-        MatchParameters parameters,
-        out double score)
-    {
-        score = 0;
-        if (fuzzyThreshold >= 1.0)
-        {
-            return false;
-        }
-
-        var similarity = ComputeFuzzySimilarity(normalizedQuery, normalizedAlias, wordStarts, parameters);
-        if (similarity <= fuzzyThreshold)
-        {
-            return false;
-        }
-
-        var span = 1.0 - fuzzyThreshold;
-        var normalizedSimilarity = span > 0 ? (similarity - fuzzyThreshold) / span : 0;
-        score = parameters.FuzzyBase + parameters.FuzzyRange * normalizedSimilarity;
-        return true;
-    }
-
     private static bool IsAsciiLetter(char ch) => ch is >= 'a' and <= 'z';
 
     private static bool IsAsciiLetters(string value)
@@ -91,18 +65,23 @@ internal static class FuzzyMatcher
         var targetLength = target.Length;
         var rows = sourceLength + 1;
         var cols = targetLength + 1;
-        var needed = rows * cols;
+        var needed = (long)rows * cols;
+        if (needed > int.MaxValue)
+        {
+            return Math.Max(sourceLength, targetLength);
+        }
+
         int[] matrix;
         if (needed > 4096)
         {
-            matrix = new int[needed];
+            matrix = new int[(int)needed];
         }
         else
         {
             var buffer = _dlMatrixBuffer;
             if (buffer is null || buffer.Length < needed)
             {
-                buffer = new int[Math.Max(needed, 256)];
+                buffer = new int[Math.Max((int)needed, 256)];
                 _dlMatrixBuffer = buffer;
             }
             matrix = buffer;
