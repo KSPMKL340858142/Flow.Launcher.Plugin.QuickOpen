@@ -55,7 +55,7 @@ public class DefaultMatchEngineTests
 
         var specs = engine.Parameters;
 
-        Assert.Equal(17, specs.Count);
+        Assert.Equal(15, specs.Count);
         Assert.Equal(
             [
                 "halfLifeDays",
@@ -70,21 +70,19 @@ public class DefaultMatchEngineTests
                 "adjacentSwapScore",
                 "softmaxTemperature",
                 "positionDecayExponent",
-                "fuzzyBase",
-                "fuzzyRange",
                 "nonBoundaryFuzzyPenalty",
                 "maxPinyinSyllableLength",
                 "usageDecayBase"
             ],
             specs.Select(spec => spec.Key));
         Assert.Equal(
-            [7, 20, 50, 5, 1, 20, 25, 50, 25, 25, 1, 0.5, 20, 25, 0.2, 6, 0.5],
+            [7, 20, 50, 5, 1, 20, 25, 50, 25, 25, 1, 0.5, 0.2, 6, 0.5],
             specs.Select(spec => spec.Default));
         Assert.Equal(
-            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 0, 0, 1, 0.01],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 1, 0.01],
             specs.Select(spec => spec.Min));
         Assert.Equal(
-            [double.MaxValue, 100, 100, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 100, 10, 1000, 1000, 1, 16, 1],
+            [double.MaxValue, 100, 100, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 100, 10, 1, 16, 1],
             specs.Select(spec => spec.Max));
     }
 
@@ -106,8 +104,6 @@ public class DefaultMatchEngineTests
             ("adjacentSwapScore", 22),
             ("softmaxTemperature", 2),
             ("positionDecayExponent", 0.75),
-            ("fuzzyBase", 22),
-            ("fuzzyRange", 30),
             ("nonBoundaryFuzzyPenalty", 0.35),
             ("maxPinyinSyllableLength", 8),
             ("usageDecayBase", 0.6)
@@ -121,7 +117,7 @@ public class DefaultMatchEngineTests
         engine.LoadSettings(input);
         var saved = engine.SaveSettings();
 
-        Assert.Equal(17, saved.Count);
+        Assert.Equal(15, saved.Count);
         foreach (var (key, value) in values)
         {
             Assert.Equal(value, saved[key]!.GetValue<double>());
@@ -248,7 +244,7 @@ public class DefaultMatchEngineTests
     }
 
     [Fact]
-    public void Relative_top_cluster_filters_scattered_letters()
+    public void Exact_match_ranks_above_scattered_match()
     {
         var watt = Make("watt", "Watt Toolkit");
         var mathType = Make("math", "MathType 7");

@@ -267,23 +267,33 @@ public sealed class SystemTerminalTests : IDisposable
         var pwsh7 = Path.Combine(programFiles, "PowerShell", "7", "pwsh.exe");
         var cmdPath = Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
-        var both = SystemTerminalLauncher.BuildBuiltinEntries(path => path == pwsh7, programFiles, windowsRoot);
+        var both = SystemTerminalLauncher.BuildBuiltinDefinitions(path => path == pwsh7, programFiles, windowsRoot);
         Assert.Equal(2, both.Count);
 
-        var cmd = Assert.Single(both, entry => entry.Id == SystemTerminalLauncher.CmdEntryId);
+        var cmdDefinition = Assert.Single(both, definition => definition.Kind == SystemTerminalKind.Cmd);
+        var cmd = SystemTerminalLauncher.CreateEntry(cmdDefinition, SystemTerminalLauncher.PreferredEntryId(cmdDefinition.Kind));
+        Assert.Equal(SystemTerminalLauncher.CmdEntryId, cmd.Id);
         Assert.Equal("cmd", cmd.Name);
         Assert.Equal(cmdPath, cmd.Target);
+        Assert.Equal(SystemTerminalLauncher.CmdSubtitleKey, cmdDefinition.SubtitleKey);
         Assert.Empty(cmd.Aliases);
         Assert.Equal(string.Empty, cmd.Icon);
 
-        var shell = Assert.Single(both, entry => entry.Id == SystemTerminalLauncher.ShellEntryId);
+        var shellDefinition = Assert.Single(both, definition => definition.Kind == SystemTerminalKind.Shell);
+        var shell = SystemTerminalLauncher.CreateEntry(shellDefinition, SystemTerminalLauncher.PreferredEntryId(shellDefinition.Kind));
+        Assert.Equal(SystemTerminalLauncher.ShellEntryId, shell.Id);
         Assert.Equal("shell", shell.Name);
         Assert.Equal(pwsh7, shell.Target);
+        Assert.Equal(SystemTerminalLauncher.ShellSubtitleKey, shellDefinition.SubtitleKey);
         Assert.Empty(shell.Aliases);
         Assert.Equal(string.Empty, shell.Icon);
 
-        var cmdOnly = SystemTerminalLauncher.BuildBuiltinEntries(_ => false, programFiles, windowsRoot);
-        Assert.Equal(SystemTerminalLauncher.CmdEntryId, Assert.Single(cmdOnly).Id);
+        var cmdOnly = SystemTerminalLauncher.BuildBuiltinDefinitions(_ => false, programFiles, windowsRoot);
+        var cmdOnlyDefinition = Assert.Single(cmdOnly);
+        Assert.Equal(SystemTerminalKind.Cmd, cmdOnlyDefinition.Kind);
+        Assert.Equal(
+            SystemTerminalLauncher.CmdEntryId,
+            SystemTerminalLauncher.CreateEntry(cmdOnlyDefinition, SystemTerminalLauncher.PreferredEntryId(cmdOnlyDefinition.Kind)).Id);
     }
 
     [Fact]
@@ -570,14 +580,13 @@ public sealed class SystemTerminalTests : IDisposable
     {
         Assert.Equal(
             SystemTerminalLauncher.CmdSubtitleKey,
-            SystemTerminalLauncher.GetSubtitleKey(SystemTerminalLauncher.CmdEntryId));
+            SystemTerminalLauncher.SubtitleKeyForKind(SystemTerminalKind.Cmd));
         Assert.Equal(
             SystemTerminalLauncher.ShellSubtitleKey,
-            SystemTerminalLauncher.GetSubtitleKey(SystemTerminalLauncher.ShellEntryId));
+            SystemTerminalLauncher.SubtitleKeyForKind(SystemTerminalKind.Shell));
         Assert.Equal("flowlauncher_plugin_quickopen_system_terminal_cmd_subtitle", SystemTerminalLauncher.CmdSubtitleKey);
         Assert.Equal("flowlauncher_plugin_quickopen_system_terminal_shell_subtitle", SystemTerminalLauncher.ShellSubtitleKey);
-        Assert.Null(SystemTerminalLauncher.GetSubtitleKey("regular-entry-id"));
-        Assert.Null(SystemTerminalLauncher.GetSubtitleKey(null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SystemTerminalLauncher.SubtitleKeyForKind((SystemTerminalKind)99));
     }
 
     [Fact]

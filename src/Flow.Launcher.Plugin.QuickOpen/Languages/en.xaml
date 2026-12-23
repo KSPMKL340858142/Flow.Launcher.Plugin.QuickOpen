@@ -13,15 +13,6 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_cmd_subtitle">Provided by QuickOpen · Command Prompt (fresh environment variables)</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_shell_subtitle">Provided by QuickOpen · PowerShell (fresh environment variables)</system:String>
 
-    <system:String x:Key="flowlauncher_plugin_quickopen_matching_sorting">Matching &amp; Ranking</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_fold_summary">{0} {1}</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_half_life">Decay half-life</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_days">days</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_boost_cap">Ranking boost cap</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_fuzzy_threshold">Fuzzy threshold</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_percent">%</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_modes">Contains · Prefix · Fuzzy</system:String>
-
     <system:String x:Key="flowlauncher_plugin_quickopen_edit">Edit</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_delete">Delete</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_delete_confirm">Delete "{0}"?</system:String>

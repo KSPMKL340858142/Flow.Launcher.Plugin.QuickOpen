@@ -13,15 +13,6 @@
     <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_cmd_subtitle">由 QuickOpen 提供 · 系统命令提示符（使用最新环境变量）</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_system_terminal_shell_subtitle">由 QuickOpen 提供 · PowerShell（使用最新环境变量）</system:String>
 
-    <system:String x:Key="flowlauncher_plugin_quickopen_matching_sorting">匹配与排序</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_fold_summary">{0} {1}</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_half_life">衰减半衰期</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_days">天</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_boost_cap">排序提升上限</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_fuzzy_threshold">容错阈值</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_percent">%</system:String>
-    <system:String x:Key="flowlauncher_plugin_quickopen_modes">包含 · 前缀 · 容错</system:String>
-
     <system:String x:Key="flowlauncher_plugin_quickopen_edit">编辑</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_delete">删除</system:String>
     <system:String x:Key="flowlauncher_plugin_quickopen_delete_confirm">确定删除“{0}”吗？</system:String>

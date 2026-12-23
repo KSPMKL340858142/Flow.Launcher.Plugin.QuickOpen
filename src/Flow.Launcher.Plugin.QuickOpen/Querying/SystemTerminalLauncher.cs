@@ -36,22 +36,12 @@ internal static class SystemTerminalLauncher
     internal const int MaxTotalEnvironmentChars = 30_000;
     internal const int MaxEnvironmentValueChars = 30_000;
 
-    // Preferred builtin entry ids; QueryService falls back to "<id>#1", "<id>#2"... when a user entry owns one.
-    internal static readonly HashSet<string> ReservedEntryIds = new(StringComparer.Ordinal) { CmdEntryId, ShellEntryId };
-
     private const string MachineEnvironmentSubKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
     private const string UserEnvironmentSubKey = "Environment";
     private const string PathVariableName = "Path";
     private const string UserProfileVariableName = "USERPROFILE";
     private const string HomeDriveVariableName = "HOMEDRIVE";
     private const string HomePathVariableName = "HOMEPATH";
-
-    internal static SystemTerminalKind? KindForEntryId(string? entryId) => entryId switch
-    {
-        CmdEntryId => SystemTerminalKind.Cmd,
-        ShellEntryId => SystemTerminalKind.Shell,
-        _ => null
-    };
 
     internal static string PreferredEntryId(SystemTerminalKind kind) => kind switch
     {
@@ -65,13 +55,6 @@ internal static class SystemTerminalLauncher
         SystemTerminalKind.Cmd => CmdSubtitleKey,
         SystemTerminalKind.Shell => ShellSubtitleKey,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
-    };
-
-    internal static string? GetSubtitleKey(string? entryId) => entryId switch
-    {
-        CmdEntryId => CmdSubtitleKey,
-        ShellEntryId => ShellSubtitleKey,
-        _ => null
     };
 
     internal static string ResolveSubtitle(Entry entry, Func<string?, string?> subtitleKeyLookup, Func<string, string> translate)
@@ -176,16 +159,6 @@ internal static class SystemTerminalLauncher
 
         return definitions;
     }
-
-    internal static IReadOnlyList<Entry> GetBuiltinEntries() => BuildBuiltinEntries();
-
-    internal static IReadOnlyList<Entry> BuildBuiltinEntries(
-        Func<string, bool>? fileExists = null,
-        string? programFiles = null,
-        string? systemRoot = null)
-        => BuildBuiltinDefinitions(fileExists, programFiles, systemRoot)
-            .Select(definition => CreateEntry(definition, PreferredEntryId(definition.Kind)))
-            .ToList();
 
     internal static Entry CreateEntry(SystemTerminalDefinition definition, string entryId) => new()
     {

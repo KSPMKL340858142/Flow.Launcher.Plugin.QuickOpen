@@ -14,7 +14,6 @@ internal static class AlignmentScorer
     internal static double? ScoreAlignment(
         string[] queryBlocks,
         string[] aliasBlocks,
-        double prefixReward,
         MatchParameters parameters,
         bool strongOnly = false)
     {
@@ -32,7 +31,7 @@ internal static class AlignmentScorer
 
         if (blockCount > 64)
         {
-            return ScoreAlignmentLegacy(queryBlocks, aliasBlocks, prefixReward, parameters, strongOnly);
+            return ScoreAlignmentLegacy(queryBlocks, aliasBlocks, parameters, strongOnly);
         }
 
         var useBuffers = queryCount <= 32 && blockCount <= 64;
@@ -169,7 +168,6 @@ internal static class AlignmentScorer
                         adjacentPairs,
                         nonAdjacentPairs,
                         blockCount,
-                        prefixReward,
                         parameters);
                     var key = (option.Index, count);
                     if (!currentNext.TryGetValue(key, out var existing) || candidateScore > existing.Score)
@@ -215,7 +213,6 @@ internal static class AlignmentScorer
     internal static double? ScoreAlignmentLegacy(
         string[] queryBlocks,
         string[] aliasBlocks,
-        double prefixReward,
         MatchParameters parameters,
         bool strongOnly = false)
     {
@@ -292,7 +289,6 @@ internal static class AlignmentScorer
                         adjacentPairs,
                         nonAdjacentPairs,
                         blockCount,
-                        prefixReward,
                         parameters);
                     var key = (option.Index, positions.Count);
                     if (!next.TryGetValue(key, out var existing) || candidateScore > existing.Score)
@@ -350,15 +346,13 @@ internal static class AlignmentScorer
         int adjacentPairs,
         int nonAdjacentPairs,
         int aliasBlockCount,
-        double prefixReward,
         MatchParameters parameters)
     {
         var aggregated = weightSum > 0 ? weightedSum / weightSum : maxBase;
         return aggregated
             + parameters.AdjacentPairBonus * adjacentPairs
             + parameters.NonAdjacentPairBonus * nonAdjacentPairs
-            + parameters.CompletenessWeight * (adjacentPairs + 1) / aliasBlockCount
-            + prefixReward;
+            + parameters.CompletenessWeight * (adjacentPairs + 1) / aliasBlockCount;
     }
 
     private static double ComputeAlignmentScoreLegacy(
@@ -366,7 +360,6 @@ internal static class AlignmentScorer
         int adjacentPairs,
         int nonAdjacentPairs,
         int aliasBlockCount,
-        double prefixReward,
         MatchParameters parameters)
     {
         var maxBase = bases[0];
@@ -391,8 +384,7 @@ internal static class AlignmentScorer
         return aggregated
             + parameters.AdjacentPairBonus * adjacentPairs
             + parameters.NonAdjacentPairBonus * nonAdjacentPairs
-            + parameters.CompletenessWeight * (adjacentPairs + 1) / aliasBlockCount
-            + prefixReward;
+            + parameters.CompletenessWeight * (adjacentPairs + 1) / aliasBlockCount;
     }
 
     private static double GetTokenMatchScore(string queryBlock, string aliasBlock, int blockOrdinal, int blockCount, MatchParameters parameters)

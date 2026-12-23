@@ -13,8 +13,8 @@ public class LegacyAlignmentTests
         string[] queryBlocks = ["a", "b", "c"];
 
         var parameters = new MatchParameters();
-        var main = AlignmentScorer.ScoreAlignment(queryBlocks, aliasBlocks, 0, parameters);
-        var legacy = AlignmentScorer.ScoreAlignmentLegacy(queryBlocks, aliasBlocks, 0, parameters);
+        var main = AlignmentScorer.ScoreAlignment(queryBlocks, aliasBlocks, parameters);
+        var legacy = AlignmentScorer.ScoreAlignmentLegacy(queryBlocks, aliasBlocks, parameters);
 
         Assert.NotNull(main);
         Assert.NotNull(legacy);
@@ -29,7 +29,7 @@ public class LegacyAlignmentTests
             .ToArray();
         string[] queryBlocks = ["a"];
 
-        var score = AlignmentScorer.ScoreAlignment(queryBlocks, aliasBlocks, 0, new MatchParameters());
+        var score = AlignmentScorer.ScoreAlignment(queryBlocks, aliasBlocks, new MatchParameters());
 
         Assert.NotNull(score);
         Assert.True(score!.Value > 0);

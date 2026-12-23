@@ -32,8 +32,6 @@ public sealed class DefaultMatchEngine : IMatchEngine
         new("adjacentSwapScore", 25, 0, 1000),
         new("softmaxTemperature", 1, 0.1, 100),
         new("positionDecayExponent", 0.5, 0, 10),
-        new("fuzzyBase", 20, 0, 1000),
-        new("fuzzyRange", 25, 0, 1000),
         new("nonBoundaryFuzzyPenalty", 0.2, 0, 1),
         new("maxPinyinSyllableLength", 6, 1, 16),
         new("usageDecayBase", 0.5, 0.01, 1)
@@ -59,8 +57,6 @@ public sealed class DefaultMatchEngine : IMatchEngine
         ["adjacentSwapScore"] = _parameters.AdjacentSwapScore,
         ["softmaxTemperature"] = _parameters.SoftmaxTemperature,
         ["positionDecayExponent"] = _parameters.PositionDecayExponent,
-        ["fuzzyBase"] = _parameters.FuzzyBase,
-        ["fuzzyRange"] = _parameters.FuzzyRange,
         ["nonBoundaryFuzzyPenalty"] = _parameters.NonBoundaryFuzzyPenalty,
         ["maxPinyinSyllableLength"] = _parameters.MaxPinyinSyllableLength,
         ["usageDecayBase"] = _parameters.UsageDecayBase
@@ -83,8 +79,6 @@ public sealed class DefaultMatchEngine : IMatchEngine
             loaded.AdjacentSwapScore = ReadParameter(json, Find("adjacentSwapScore"), loaded.AdjacentSwapScore);
             loaded.SoftmaxTemperature = ReadParameter(json, Find("softmaxTemperature"), loaded.SoftmaxTemperature);
             loaded.PositionDecayExponent = ReadParameter(json, Find("positionDecayExponent"), loaded.PositionDecayExponent);
-            loaded.FuzzyBase = ReadParameter(json, Find("fuzzyBase"), loaded.FuzzyBase);
-            loaded.FuzzyRange = ReadParameter(json, Find("fuzzyRange"), loaded.FuzzyRange);
             loaded.NonBoundaryFuzzyPenalty = ReadParameter(json, Find("nonBoundaryFuzzyPenalty"), loaded.NonBoundaryFuzzyPenalty);
             loaded.MaxPinyinSyllableLength = ReadParameter(json, Find("maxPinyinSyllableLength"), loaded.MaxPinyinSyllableLength);
             loaded.UsageDecayBase = ReadParameter(json, Find("usageDecayBase"), loaded.UsageDecayBase);

@@ -26,10 +26,6 @@ internal sealed class MatchParameters
 
     public double PositionDecayExponent { get; set; } = 0.5;
 
-    public double FuzzyBase { get; set; } = 20;
-
-    public double FuzzyRange { get; set; } = 25;
-
     public double NonBoundaryFuzzyPenalty { get; set; } = 0.2;
 
     public double MaxPinyinSyllableLength { get; set; } = 6;
@@ -50,8 +46,6 @@ internal sealed class MatchParameters
         AdjacentSwapScore = ClampOrDefault(AdjacentSwapScore, 25, 0, 1000);
         SoftmaxTemperature = ClampOrDefault(SoftmaxTemperature, 1, 0.1, 100);
         PositionDecayExponent = ClampOrDefault(PositionDecayExponent, 0.5, 0, 10);
-        FuzzyBase = ClampOrDefault(FuzzyBase, 20, 0, 1000);
-        FuzzyRange = ClampOrDefault(FuzzyRange, 25, 0, 1000);
         NonBoundaryFuzzyPenalty = ClampOrDefault(NonBoundaryFuzzyPenalty, 0.2, 0, 1);
         MaxPinyinSyllableLength = ClampOrDefault(MaxPinyinSyllableLength, 6, 1, 16);
         UsageDecayBase = ClampOrDefault(UsageDecayBase, 0.5, 0.01, 1);
@@ -71,8 +65,6 @@ internal sealed class MatchParameters
         AdjacentSwapScore = AdjacentSwapScore,
         SoftmaxTemperature = SoftmaxTemperature,
         PositionDecayExponent = PositionDecayExponent,
-        FuzzyBase = FuzzyBase,
-        FuzzyRange = FuzzyRange,
         NonBoundaryFuzzyPenalty = NonBoundaryFuzzyPenalty,
         MaxPinyinSyllableLength = MaxPinyinSyllableLength,
         UsageDecayBase = UsageDecayBase

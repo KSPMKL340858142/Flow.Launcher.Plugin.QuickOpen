@@ -153,7 +153,6 @@ internal static class TierScorer
                 var score = AlignmentScorer.ScoreAlignment(
                     queryBlocks,
                     aliasBlocks,
-                    0.0,
                     parameters,
                     strongOnly: true);
                 if (score is null)
@@ -215,7 +214,6 @@ internal static class TierScorer
             var candidate = AlignmentScorer.ScoreAlignment(
                 queryBlocks,
                 aliasBlocks,
-                0.0,
                 parameters,
                 strongOnly: false);
             if (candidate is not null && (best is null || candidate.Value > best.Value))

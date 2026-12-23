@@ -29,7 +29,7 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
   - 列表行右侧：编辑 / 删除（一次点击进入名片）
   - 拖入快捷方式、程序或文件夹，或点「＋ 添加」手动新建（不会把全称自动填入简称）
   - 名片：名称、目标、简称（标签增减，无简称时按名称匹配）、使用次数；未指定图标时自动使用目标图标（快捷方式 / 程序 / 文件夹等），网站目标会自动获取站点 favicon，点击左上角图标可自定义图标，右键恢复默认
-  - 匹配参数在 quickopen.json 的 match.settings 中调整（共 17 项）
+  - 匹配参数在 quickopen.json 的 match.settings 中调整（共 15 项）
   - 设置 → 插件 → 快捷打开 → 勾选「在搜索结果中显示系统终端」后，搜索结果里会额外出现插件内置的 `cmd` / `shell`（使用最新环境变量）；默认关闭
 
 ## 行为说明
@@ -57,7 +57,7 @@ Copy-Item build\QuickOpen\* "$env:APPDATA\FlowLauncher\Plugins\QuickOpen-1.0.0\"
 - 输入 `e xxx` 没有结果：
   1. 确认条目填写了简称或名称（名称始终参与匹配，简称只是额外别名）
   2. 检查 Flow Launcher 中是否有其他插件（包括已禁用的内置「程序」插件）也把触发关键词设为 `e`。Flow Launcher 会把已禁用插件的关键词也注册进去，且多个插件共用同一关键词时谁生效是不确定的；请把其他插件的触发关键词改掉（内置「程序」插件默认关键词为 `*`）
-- 简称里的拼写差异较大时，可在 quickopen.json 的 match.settings 中调低 fuzzyThresholdPercent（设为 100 关闭容错）
+- 简称里的拼写差异较大时，可在 quickopen.json 的 match.settings 中调低 fuzzyThresholdPercent（设为 100 只关闭 L4 中仅靠相似度、无散落块命中的模糊兜底；L3 块级对齐命中与 L4 散落块命中仍会返回）
 
 ## 开发者
 
@@ -84,7 +84,8 @@ dotnet test tests/QuickOpen.Tests/QuickOpen.Tests.csproj
 src/Flow.Launcher.Plugin.QuickOpen/
   Main.cs                 插件入口与唯一装配点（选择引擎，创建查询与设置面板）
   Models/Entry.cs         用户数据模型（Id / Name / Target / Aliases / Icon）
-  Storage/EntryStore.cs   条目与不透明 match JSON（settings + state）持久化，含旧格式迁移（界面不直接读写 JSON）
+  Models/EntryInput.cs    拖入路径生成条目（名称 / 目标）
+  Storage/EntryStore.cs   条目、顶层 systemTerminals 开关与不透明 match JSON（settings + state）持久化，含旧格式迁移（界面不直接读写 JSON）
   Matching/IMatchEngine.cs 匹配引擎契约（MatchHit、ParameterSpec、IMatchEngine）
   Matching/DefaultMatchEngine.cs 四层评分主流程、参数管线与排序
   Matching/TierScorer.cs  四层评分细节（L1~L4 打分、块匹配与特征计算）
@@ -97,16 +98,17 @@ src/Flow.Launcher.Plugin.QuickOpen/
   Matching/PinyinSyllables.cs 413 音节表
   Matching/UsageTracker.cs 使用状态读写与衰减
   Matching/AliasIndex.cs  别名归一切分缓存
-  Matching/MatchParameters.cs 参数定义与校验
+  Matching/MatchParameters.cs 可调参数属性模型、夹取与 Clone（ParameterSpec 定义在 DefaultMatchEngine.cs）
   Querying/QueryService.cs 查询与执行（只依赖 IMatchEngine）
   Querying/ShellLauncher.cs Shell 打开目标
+  Querying/SystemTerminalLauncher.cs 内置 cmd/shell 定义与最新环境变量启动
   Settings/              设置面板与名片弹窗
   Languages/             zh-cn.xaml / en.xaml
   Images/app.png         插件图标
 tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的单元测试
 ```
 
-`quickopen.json` 当前结构为 `version: 2`，`entries` 只保存用户数据，`match.settings` / `match.state` 为引擎私有参数与状态的不透明 JSON。首次加载旧版文件（顶层 `parameters` 与条目上的 `usageCount` / `lastUsedUtc`）会自动迁移到新结构并保存，条目的使用计数与参数不丢失。
+`quickopen.json` 当前结构为 `version: 2`，`entries` 只保存用户数据，`match.settings` / `match.state` 为引擎私有参数与状态的不透明 JSON。顶层 `systemTerminals` 为内置系统终端开关（默认 `false`；缺失或非布尔按 `false` 处理，旧版 v1 文件迁移时保留该字段）。内置 `cmd` / `shell` 条目只存在内存中，不写入 `entries`；它们的使用次数记在 `match.state.entries` 中按当前用户条目动态分配的内置 Id 下（与用户条目 Id 不冲突）。首次加载旧版文件（顶层 `parameters` 与条目上的 `usageCount` / `lastUsedUtc`）会自动迁移到新结构并保存，条目的使用计数与参数不丢失。
 
 ### 匹配算法
 
@@ -116,13 +118,13 @@ tests/QuickOpen.Tests/   匹配引擎、存储迁移、查询、界面冒烟的�
 
 其余代码只依赖 `IMatchEngine` 契约，`Matching/` 目录内部可自由替换：
 
-- `MatchParameters.cs`：17 个可调参数、默认值、范围校验与归一化
+- `MatchParameters.cs`：15 个可调参数的属性模型、默认值、范围夹取与 `Clone`（`ParameterSpec` 的 `Key` / `Default` / `Min` / `Max` 声明在 `DefaultMatchEngine.cs`）
 - `MatchTier.cs`：四层分数边界、质量权重与校准系数
 - `AliasClassifier.cs`：按音节表把别名预分类为拼音或英文
 - `TierScorer.cs` / `CharScorer.cs` / `AlignmentScorer.cs` / `FuzzyMatcher.cs` / `BlockSegmenter.cs` / `AliasIndex.cs` / `PinyinSyllables.cs` / `UsageTracker.cs`：算法各职责，均为 `internal`（除 `AliasIndex` 为实例类外均为静态）
 - `ParameterSpec`：`Key`、`Default`、`Min`、`Max`（UI 调参入口已移除，仅供 JSON 读取校验）
 - `SaveSettings()` / `LoadSettings(json)`：全部参数在 `quickopen.json` 的 `match.settings` 中读写，缺失/非法回退默认
-- `Rank(...)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias, Tier, AliasType)`；不修改条目与状态，不依赖当前时间
+- `Rank(...)`：纯函数，返回按顺序排列的 `MatchHit(EntryId, Score, MatchedAlias, Tier, AliasType)`；不修改条目与状态；排序中的使用次数按传入 `utcNow` 惰性衰减，相同输入与相同 `utcNow` 结果确定
 - `RecordUse(...)`：按惰性衰减返回新状态，不修改 `Entry`
 - `GetUsageDisplay(...)`：供名片显示使用次数
 

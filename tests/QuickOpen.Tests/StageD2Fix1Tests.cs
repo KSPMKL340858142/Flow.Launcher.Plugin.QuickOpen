@@ -264,10 +264,10 @@ public sealed class StageD2Fix1Tests : IDisposable
         var blocks65 = Enumerable.Repeat("a", 65).ToArray();
         var blocks16 = Enumerable.Repeat("a", 16).ToArray();
 
-        Assert.Null(AlignmentScorer.ScoreAlignment(blocks33, blocks32, 0, parameters));
-        Assert.Null(AlignmentScorer.ScoreAlignment(blocks32, blocks33, 0, parameters));
-        Assert.Null(AlignmentScorer.ScoreAlignment(blocks16, blocks65, 0, parameters));
-        Assert.NotNull(AlignmentScorer.ScoreAlignment(blocks32, blocks32, 0, parameters));
+        Assert.Null(AlignmentScorer.ScoreAlignment(blocks33, blocks32, parameters));
+        Assert.Null(AlignmentScorer.ScoreAlignment(blocks32, blocks33, parameters));
+        Assert.Null(AlignmentScorer.ScoreAlignment(blocks16, blocks65, parameters));
+        Assert.NotNull(AlignmentScorer.ScoreAlignment(blocks32, blocks32, parameters));
     }
 
     [Fact]
